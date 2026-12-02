@@ -15,6 +15,8 @@ import {
 import { supabase } from "../lib/supabase";
 
 const VOTER_TOKEN_KEY = "parti_istek_voter_token_v1";
+const SEARCH_FUNCTION_ENDPOINT =
+  "https://jnenwjhmkzlioanxhojo.supabase.co/functions/v1/search-tracks";
 
 function getVoterToken() {
   try {
@@ -36,29 +38,22 @@ async function searchTracks(query) {
   const trimmed = query.trim();
   if (!trimmed) return [];
 
-  const customEndpoint = import.meta.env.VITE_SPOTIFY_SEARCH_ENDPOINT?.trim();
+  const endpoint =
+    import.meta.env.VITE_SPOTIFY_SEARCH_ENDPOINT?.trim() || SEARCH_FUNCTION_ENDPOINT;
+  const sep = endpoint.includes("?") ? "&" : "?";
 
-  if (customEndpoint) {
-    const sep = customEndpoint.includes("?") ? "&" : "?";
-    let customRes;
-    try {
-      customRes = await fetch(`${customEndpoint}${sep}q=${encodeURIComponent(trimmed)}`, {
-        method: "GET",
-      });
-    } catch {
-      throw new Error(
-        "Özel arama servisine erişilemedi. Ağ bağlantısı veya reklam engelleyici kontrol edilmeli."
-      );
+  try {
+    const fnRes = await fetch(`${endpoint}${sep}q=${encodeURIComponent(trimmed)}`, {
+      method: "GET",
+    });
+    if (fnRes.ok) {
+      const fnData = await fnRes.json();
+      if (Array.isArray(fnData?.tracks)) {
+        return fnData.tracks;
+      }
     }
-
-    if (!customRes.ok) {
-      throw new Error(`Arama servisine ulaşılamadı (${customRes.status}).`);
-    }
-
-    const data = await customRes.json();
-    if (Array.isArray(data?.tracks)) {
-      return data.tracks;
-    }
+  } catch {
+    // Edge Function çağrısı başarısız olursa doğrudan iTunes denenecek
   }
 
   const url = new URL("https://itunes.apple.com/search");
@@ -101,7 +96,7 @@ export default function EventRequestsPage() {
 
   const [requests, setRequests] = useState([]);
   const [requestsLoading, setRequestsLoading] = useState(false);
-  const [userVotes, setUserVotes] = useState({}); // { [requestId]: 1 | -1 }
+  const [userVotes, setUserVotes] = useState({});
   const [votingId, setVotingId] = useState(null);
 
   const [searchQuery, setSearchQuery] = useState("");
