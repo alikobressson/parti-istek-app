@@ -1,71 +1,122 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import {
+  Disc3,
   Search,
+  Plus,
   ThumbsUp,
   ThumbsDown,
   Music,
-  Plus,
-  X,
-  CheckCircle2,
-  Sparkles,
+  Play,
+  Pause,
+  ArrowLeft,
+  Radio,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
-const VOTER_STORAGE_KEY = "parti_istek_voter_id_v1";
-const SEARCH_ENDPOINT = import.meta.env.VITE_SPOTIFY_SEARCH_ENDPOINT;
+const VOTER_TOKEN_KEY = "parti_istek_voter_token_v1";
 
-function getVoterId() {
+function getVoterToken() {
   try {
-    let existing = window.localStorage.getItem(VOTER_STORAGE_KEY);
-    if (!existing) {
-      existing =
-        typeof crypto !== "undefined" && crypto.randomUUID
+    let token = window.localStorage.getItem(VOTER_TOKEN_KEY);
+    if (!token) {
+      token =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
           ? crypto.randomUUID()
-          : `v_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-      window.localStorage.setItem(VOTER_STORAGE_KEY, existing);
+          : `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+      window.localStorage.setItem(VOTER_TOKEN_KEY, token);
     }
-    return existing;
+    return token;
   } catch {
-    return "guest_session_fallback";
+    return "anonymous-session";
   }
+}
+
+async function searchTracks(query) {
+  const trimmed = query.trim();
+  if (!trimmed) return [];
+
+  const customEndpoint = import.meta.env.VITE_SPOTIFY_SEARCH_ENDPOINT?.trim();
+
+  if (customEndpoint) {
+    const sep = customEndpoint.includes("?") ? "&" : "?";
+    const res = await fetch(`${customEndpoint}${sep}q=${encodeURIComponent(trimmed)}`);
+    if (!res.ok) {
+      throw new Error("Arama servisine ulaşılamadı.");
+    }
+    const data = await res.json();
+    if (Array.isArray(data?.tracks)) {
+      return data.tracks;
+    }
+  }
+
+  const url = new URL("https://itunes.apple.com/search");
+  url.searchParams.set("term", trimmed);
+  url.searchParams.set("media", "music");
+  url.searchParams.set("entity", "song");
+  url.searchParams.set("limit", "10");
+
+  const res = await fetch(url.toString());
+  if (!res.ok) {
+    throw new Error("Şarkı arama servisi şu an yanıt vermiyor.");
+  }
+
+  const data = await res.json();
+  return (data?.results || []).map((item) => ({
+    spotify_track_id: item.trackId ? String(item.trackId) : null,
+    track_name: item.trackName || "Bilinmeyen Parça",
+    artist_name: item.artistName || "Bilinmeyen Sanatçı",
+    album_name: item.collectionName || "",
+    artwork_url: item.artworkUrl100 || "",
+    preview_url: item.previewUrl || null,
+  }));
 }
 
 export default function EventRequestsPage() {
   const { slug } = useParams();
-  const voterId = useMemo(() => getVoterId(), []);
+  const voterToken = useMemo(() => getVoterToken(), []);
 
-  const [eventData, setEventData] = useState(null);
+  const [eventInfo, setEventInfo] = useState(null);
   const [eventLoading, setEventLoading] = useState(true);
-  const [eventError, setEventError] = useState("");
+  const [eventNotFound, setEventNotFound] = useState(false);
 
   const [requests, setRequests] = useState([]);
-  const [votedRequestIds, setVotedRequestIds] = useState(() => new Set());
-  const [votingId, setVotingId] = useState("");
+  const [requestsLoading, setRequestsLoading] = useState(false);
+  const [userVotes, setUserVotes] = useState({}); // { [requestId]: 1 | -1 }
+  const [votingId, setVotingId] = useState(null);
 
-  const [modalOpen, setModalOpen] = useState(false);
-  const [query, setQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState("");
-  const [selectedTrack, setSelectedTrack] = useState(null);
+
   const [requesterName, setRequesterName] = useState("");
-  const [submittingRequest, setSubmittingRequest] = useState(false);
-  const [toastMessage, setToastMessage] = useState("");
+  const [submittingTrackKey, setSubmittingTrackKey] = useState("");
 
-  const realtimeTimerRef = useRef(null);
-  const searchTimerRef = useRef(null);
+  const [playingId, setPlayingId] = useState(null);
+  const audioRef = useRef(null);
 
-  const showToast = useCallback((msg) => {
-    setToastMessage(msg);
-    setTimeout(() => {
-      setToastMessage((prev) => (prev === msg ? "" : prev));
-    }, 2600);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const stopAudio = useCallback(() => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+    }
+    setPlayingId(null);
   }, []);
+
+  useEffect(() => {
+    return () => {
+      stopAudio();
+    };
+  }, [stopAudio]);
 
   const loadRequestsAndVotes = useCallback(
     async (eventId) => {
       if (!eventId) return;
+      setRequestsLoading(true);
 
       const { data: reqRows, error: reqErr } = await supabase
         .from("song_requests")
@@ -74,119 +125,88 @@ export default function EventRequestsPage() {
         .order("score", { ascending: false })
         .order("created_at", { ascending: true });
 
-      if (reqErr) return;
-      const list = reqRows || [];
-      setRequests(list);
-
-      if (list.length === 0) {
-        setVotedRequestIds(new Set());
+      if (reqErr) {
+        setError("İstek listesi yüklenemedi.");
+        setRequestsLoading(false);
         return;
       }
 
-      const ids = list.map((r) => r.id);
-      const { data: voteRows, error: voteErr } = await supabase
-        .from("request_votes")
-        .select("request_id")
-        .eq("voter_id", voterId)
-        .in("request_id", ids);
+      const list = reqRows || [];
+      setRequests(list);
 
-      if (!voteErr && voteRows) {
-        setVotedRequestIds(new Set(voteRows.map((v) => v.request_id)));
-      }
-    },
-    [voterId]
-  );
+      if (list.length > 0) {
+        const ids = list.map((r) => r.id);
+        const { data: voteRows } = await supabase
+          .from("request_votes")
+          .select("request_id, value")
+          .eq("voter_token", voterToken)
+          .in("request_id", ids);
 
-  const scheduleRealtimeRefresh = useCallback(
-    (eventId) => {
-      if (realtimeTimerRef.current) {
-        clearTimeout(realtimeTimerRef.current);
+        const nextVotes = {};
+        for (const v of voteRows || []) {
+          nextVotes[v.request_id] = v.value;
+        }
+        setUserVotes(nextVotes);
+      } else {
+        setUserVotes({});
       }
-      realtimeTimerRef.current = setTimeout(() => {
-        loadRequestsAndVotes(eventId);
-      }, 180);
+
+      setRequestsLoading(false);
     },
-    [loadRequestsAndVotes]
+    [voterToken]
   );
 
   useEffect(() => {
     let active = true;
 
-    async function initEvent() {
+    async function loadEvent() {
       setEventLoading(true);
-      setEventError("");
+      setEventNotFound(false);
+      setError("");
 
-      let queryBuilder = supabase.from("events").select("*");
-      if (slug) {
-        queryBuilder = queryBuilder.eq("slug", slug);
-      } else {
-        queryBuilder = queryBuilder.order("created_at", { ascending: false }).limit(1);
-      }
-
-      const { data, error: evErr } = await queryBuilder.maybeSingle();
+      const { data, error: fetchErr } = await supabase
+        .from("events")
+        .select("*")
+        .eq("slug", slug)
+        .maybeSingle();
 
       if (!active) return;
 
-      if (evErr || !data) {
-        setEventError("Etkinlik bulunamadı veya henüz yayınlanmadı.");
+      if (fetchErr || !data) {
+        setEventNotFound(true);
         setEventLoading(false);
         return;
       }
 
-      setEventData(data);
+      setEventInfo(data);
       setEventLoading(false);
       await loadRequestsAndVotes(data.id);
     }
 
-    initEvent();
+    if (slug) {
+      loadEvent();
+    }
 
     return () => {
       active = false;
-      if (realtimeTimerRef.current) clearTimeout(realtimeTimerRef.current);
-      if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
     };
   }, [slug, loadRequestsAndVotes]);
 
   useEffect(() => {
-    if (!eventData?.id) return;
+    if (!eventInfo?.id) return;
 
     const channel = supabase
-      .channel(`event-live-${eventData.id}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "events",
-          filter: `id=eq.${eventData.id}`,
-        },
-        (payload) => {
-          if (payload.new) {
-            setEventData(payload.new);
-          }
-        }
-      )
+      .channel(`event-requests-${eventInfo.id}`)
       .on(
         "postgres_changes",
         {
           event: "*",
           schema: "public",
           table: "song_requests",
-          filter: `event_id=eq.${eventData.id}`,
+          filter: `event_id=eq.${eventInfo.id}`,
         },
         () => {
-          scheduleRealtimeRefresh(eventData.id);
-        }
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "request_votes",
-        },
-        () => {
-          scheduleRealtimeRefresh(eventData.id);
+          loadRequestsAndVotes(eventInfo.id);
         }
       )
       .subscribe();
@@ -194,153 +214,142 @@ export default function EventRequestsPage() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [eventData?.id, scheduleRealtimeRefresh]);
+  }, [eventInfo?.id, loadRequestsAndVotes]);
 
-  const runTrackSearch = useCallback(async (term) => {
-    const trimmed = term.trim();
-    if (trimmed.length < 2) {
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (!trimmed) {
       setSearchResults([]);
       setSearchError("");
+      setSearching(false);
       return;
     }
 
-    if (!SEARCH_ENDPOINT) {
-      setSearchError("Arama servisi yapılandırılmamış.");
-      return;
-    }
-
+    let cancelled = false;
     setSearching(true);
     setSearchError("");
 
-    try {
-      const url = new URL(SEARCH_ENDPOINT);
-      url.searchParams.set("q", trimmed);
-
-      const res = await fetch(url.toString(), { method: "GET" });
-      if (!res.ok) {
-        throw new Error("Search failed");
+    const timer = setTimeout(async () => {
+      try {
+        const items = await searchTracks(trimmed);
+        if (!cancelled) {
+          setSearchResults(items);
+          setSearching(false);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setSearchError(err instanceof Error ? err.message : "Arama sırasında hata oluştu.");
+          setSearchResults([]);
+          setSearching(false);
+        }
       }
-
-      const payload = await res.json();
-      const tracks = Array.isArray(payload?.tracks) ? payload.tracks : [];
-      setSearchResults(tracks);
-    } catch {
-      setSearchError("Şarkı araması şu an yapılamadı. Tekrar dene.");
-      setSearchResults([]);
-    } finally {
-      setSearching(false);
-    }
-  }, []);
-
-  function handleQueryChange(nextVal) {
-    setQuery(nextVal);
-    setSelectedTrack(null);
-
-    if (searchTimerRef.current) {
-      clearTimeout(searchTimerRef.current);
-    }
-
-    if (nextVal.trim().length < 2) {
-      setSearchResults([]);
-      setSearchError("");
-      return;
-    }
-
-    searchTimerRef.current = setTimeout(() => {
-      runTrackSearch(nextVal);
     }, 350);
-  }
 
-  function handleSearchSubmit(e) {
-    e.preventDefault();
-    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
-    runTrackSearch(query);
-  }
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [searchQuery]);
 
-  async function handleAddRequest(e) {
-    e.preventDefault();
-    if (!eventData?.id || !selectedTrack || submittingRequest) return;
+  function handleTogglePreview(itemKey, previewUrl) {
+    if (!previewUrl) return;
 
-    if (!eventData.is_requests_open) {
-      showToast("Bu etkinlikte istek alımı kapalı.");
+    if (playingId === itemKey) {
+      stopAudio();
       return;
     }
 
-    setSubmittingRequest(true);
-    const artistNames = Array.isArray(selectedTrack.artists)
-      ? selectedTrack.artists.map((a) => a.name).filter(Boolean).join(", ")
-      : selectedTrack.artist_name || "Bilinmeyen Sanatçı";
+    stopAudio();
+    const audio = new Audio(previewUrl);
+    audio.onended = () => setPlayingId(null);
+    audio.onerror = () => setPlayingId(null);
+    audioRef.current = audio;
+    setPlayingId(itemKey);
+    audio.play().catch(() => setPlayingId(null));
+  }
 
-    const cover =
-      selectedTrack.album?.images?.[0]?.url ||
-      selectedTrack.album_art_url ||
-      null;
+  async function handleAddRequest(track) {
+    if (!eventInfo) return;
+    if (!eventInfo.is_requests_open) {
+      setError("Bu etkinlik için şarkı istekleri kapatılmış.");
+      return;
+    }
+
+    setError("");
+    setNotice("");
+
+    const trackKey = `${track.spotify_track_id || track.track_name}-${track.artist_name}`;
+    setSubmittingTrackKey(trackKey);
 
     const { error: insErr } = await supabase.from("song_requests").insert({
-      event_id: eventData.id,
-      spotify_track_id: String(selectedTrack.id),
-      track_name: selectedTrack.name,
-      artist_name: artistNames,
-      album_art_url: cover,
+      event_id: eventInfo.id,
+      track_name: track.track_name,
+      artist_name: track.artist_name,
+      album_name: track.album_name || null,
+      artwork_url: track.artwork_url || null,
+      preview_url: track.preview_url || null,
+      spotify_track_id: track.spotify_track_id || null,
       requester_name: requesterName.trim() || null,
-      score: 0,
+      score: 1,
     });
 
-    setSubmittingRequest(false);
+    setSubmittingTrackKey("");
 
     if (insErr) {
-      showToast("İstek eklenemedi.");
+      setError("Şarkı isteği eklenemedi. Lütfen tekrar dene.");
       return;
     }
 
-    setModalOpen(false);
-    setSelectedTrack(null);
-    setQuery("");
-    setSearchResults([]);
-    setRequesterName("");
-    showToast("Şarkı isteğin listeye eklendi.");
-    await loadRequestsAndVotes(eventData.id);
+    setNotice(`"${track.track_name}" isteklere eklendi.`);
+    await loadRequestsAndVotes(eventInfo.id);
   }
 
-  async function handleVote(requestId, voteValue) {
-    if (!eventData?.is_requests_open) {
-      showToast("İstek alımı kapalı olduğu için oy verilemez.");
-      return;
-    }
-
-    if (votedRequestIds.has(requestId) || votingId === requestId) {
-      showToast("Bu parçaya zaten oy verdin.");
-      return;
-    }
-
+  async function handleVote(requestId, nextValue) {
+    if (!eventInfo || votingId) return;
+    setError("");
     setVotingId(requestId);
-    setVotedRequestIds((prev) => new Set([...prev, requestId]));
 
-    const { error: voteErr } = await supabase.from("request_votes").insert({
-      request_id: requestId,
-      voter_id: voterId,
-      vote_value: voteValue,
-    });
+    const currentVote = userVotes[requestId] || 0;
 
-    setVotingId("");
+    try {
+      if (currentVote === nextValue) {
+        const { error: delErr } = await supabase
+          .from("request_votes")
+          .delete()
+          .eq("request_id", requestId)
+          .eq("voter_token", voterToken);
 
-    if (voteErr) {
-      setVotedRequestIds((prev) => {
-        const next = new Set(prev);
-        next.delete(requestId);
-        return next;
-      });
-      if (voteErr.code === "23505") {
-        setVotedRequestIds((prev) => new Set([...prev, requestId]));
-        showToast("Bu parçaya zaten oy verdin.");
+        if (delErr) throw delErr;
       } else {
-        showToast("Oyun kaydedilemedi.");
-      }
-      return;
-    }
+        const { error: upErr } = await supabase
+          .from("request_votes")
+          .upsert(
+            {
+              request_id: requestId,
+              voter_token: voterToken,
+              value: nextValue,
+            },
+            { onConflict: "request_id,voter_token" }
+          );
 
-    await loadRequestsAndVotes(eventData.id);
+        if (upErr) throw upErr;
+      }
+
+      await loadRequestsAndVotes(eventInfo.id);
+    } catch {
+      setError("Oy işlemi kaydedilemedi.");
+    } finally {
+      setVotingId(null);
+    }
   }
+
+  const sortedRequests = useMemo(() => {
+    return [...requests].sort((a, b) => {
+      const scoreDiff = (b.score ?? 0) - (a.score ?? 0);
+      if (scoreDiff !== 0) return scoreDiff;
+      return new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime();
+    });
+  }, [requests]);
 
   if (eventLoading) {
     return (
@@ -350,119 +359,240 @@ export default function EventRequestsPage() {
     );
   }
 
-  if (eventError || !eventData) {
+  if (eventNotFound || !eventInfo) {
     return (
-      <div className="page-shell">
-        <div className="dj-card" style={{ padding: 24 }}>
-          <h1 style={{ margin: "0 0 8px", fontSize: "1.25rem" }}>Etkinlik Bulunamadı</h1>
-          <p style={{ margin: 0, color: "var(--text-secondary)" }}>
-            {eventError || "Geçerli bir etkinlik bağlantısı kullan."}
+      <div className="page-shell" style={{ maxWidth: 480 }}>
+        <section className="dj-card" style={{ padding: 24, textAlign: "center" }}>
+          <h1 style={{ margin: "0 0 10px", fontSize: "1.25rem" }}>Etkinlik Bulunamadı</h1>
+          <p style={{ margin: "0 0 18px", color: "var(--text-secondary)", fontSize: "0.9rem" }}>
+            Aradığın etkinlik bağlantısı geçersiz veya kaldırılmış olabilir.
           </p>
-        </div>
+          <Link to="/admin" className="dj-btn dj-btn-primary" style={{ textDecoration: "none", padding: "10px 16px" }}>
+            <ArrowLeft size={16} />
+            Yönetim Paneline Dön
+          </Link>
+        </section>
       </div>
     );
   }
 
   return (
     <div className="page-shell">
-      {toastMessage && (
-        <div
-          style={{
-            position: "fixed",
-            bottom: 20,
-            left: "50%",
-            transform: "translateX(-50%)",
-            zIndex: 60,
-            background: "rgba(17, 24, 39, 0.96)",
-            border: "1px solid rgba(192, 132, 252, 0.45)",
-            color: "#f9fafb",
-            padding: "10px 16px",
-            borderRadius: 999,
-            fontSize: "0.88rem",
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            boxShadow: "0 12px 30px rgba(0,0,0,0.45)",
-          }}
-        >
-          <Sparkles size={15} color="#c084fc" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
-
       <header className="dj-card" style={{ padding: 20, marginBottom: 18 }}>
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 14, minWidth: 220, flex: 1 }}>
-            {eventData.cover_image_url ? (
-              <img
-                src={eventData.cover_image_url}
-                alt={eventData.title}
-                style={{ width: 64, height: 64, borderRadius: 12, objectFit: "cover", flexShrink: 0 }}
-              />
-            ) : (
-              <div
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 16 }}>
+          {eventInfo.cover_image_url ? (
+            <img
+              src={eventInfo.cover_image_url}
+              alt={eventInfo.title}
+              style={{
+                width: 84,
+                height: 84,
+                borderRadius: 14,
+                objectFit: "cover",
+                flexShrink: 0,
+                border: "1px solid rgba(255,255,255,0.12)",
+              }}
+            />
+          ) : (
+            <div
+              style={{
+                width: 84,
+                height: 84,
+                borderRadius: 14,
+                background: "rgba(192,132,252,0.12)",
+                border: "1px solid rgba(192,132,252,0.25)",
+                display: "grid",
+                placeItems: "center",
+                flexShrink: 0,
+              }}
+            >
+              <Disc3 size={34} color="#c084fc" />
+            </div>
+          )}
+
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+              <h1 style={{ margin: 0, fontSize: "1.4rem" }}>{eventInfo.title}</h1>
+              <span
+                className="font-mono-num"
                 style={{
-                  width: 64,
-                  height: 64,
-                  borderRadius: 12,
-                  background: "rgba(192,132,252,0.14)",
-                  display: "grid",
-                  placeItems: "center",
-                  flexShrink: 0,
+                  fontSize: "0.72rem",
+                  padding: "3px 9px",
+                  borderRadius: 999,
+                  background: eventInfo.is_requests_open
+                    ? "rgba(16,185,129,0.16)"
+                    : "rgba(244,63,94,0.16)",
+                  color: eventInfo.is_requests_open ? "#6ee7b7" : "#fda4af",
                 }}
               >
-                <Music size={28} color="#c084fc" />
-              </div>
-            )}
-
-            <div>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <h1 style={{ margin: 0, fontSize: "1.35rem" }}>{eventData.title}</h1>
-                <span
-                  className="font-mono-num"
-                  style={{
-                    fontSize: "0.72rem",
-                    padding: "2px 8px",
-                    borderRadius: 999,
-                    background: eventData.is_requests_open
-                      ? "rgba(16,185,129,0.16)"
-                      : "rgba(244,63,94,0.16)",
-                    color: eventData.is_requests_open ? "#6ee7b7" : "#fda4af",
-                  }}
-                >
-                  {eventData.is_requests_open ? "İSTEKLER AÇIK" : "İSTEKLER KAPALI"}
-                </span>
-              </div>
-              {eventData.description && (
-                <p style={{ margin: "6px 0 0", color: "var(--text-secondary)", fontSize: "0.9rem" }}>
-                  {eventData.description}
-                </p>
-              )}
+                {eventInfo.is_requests_open ? "CANLI İSTEKLER AÇIK" : "İSTEKLER KAPALI"}
+              </span>
             </div>
-          </div>
 
-          <button
-            type="button"
-            className="dj-btn dj-btn-primary"
-            disabled={!eventData.is_requests_open}
-            onClick={() => setModalOpen(true)}
-            style={{ padding: "11px 16px" }}
-          >
-            <Plus size={18} />
-            Yeni İstek&apos;te Bulun
-          </button>
+            {eventInfo.description && (
+              <p style={{ margin: "6px 0 0", color: "var(--text-secondary)", fontSize: "0.92rem" }}>
+                {eventInfo.description}
+              </p>
+            )}
+          </div>
         </div>
       </header>
 
+      {error && (
+        <div className="dj-card" style={{ padding: 12, marginBottom: 14, borderColor: "rgba(244,63,94,0.45)", color: "#fda4af" }}>
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="dj-card" style={{ padding: 12, marginBottom: 14, borderColor: "rgba(16,185,129,0.45)", color: "#6ee7b7" }}>
+          {notice}
+        </div>
+      )}
+
+      {eventInfo.is_requests_open && (
+        <section className="dj-card" style={{ padding: 18, marginBottom: 20 }}>
+          <h2 style={{ margin: "0 0 12px", fontSize: "1.05rem", display: "flex", alignItems: "center", gap: 8 }}>
+            <Search size={18} color="#c084fc" />
+            Şarkı Ara ve İstek Gönder
+          </h2>
+
+          <div style={{ display: "grid", gap: 10, marginBottom: 14 }}>
+            <input
+              className="dj-input"
+              type="text"
+              placeholder="Şarkı adı veya sanatçı yaz..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+            <input
+              className="dj-input"
+              type="text"
+              placeholder="Adın veya masan (isteğe bağlı, örn: Masada Ali)"
+              value={requesterName}
+              onChange={(e) => setRequesterName(e.target.value)}
+            />
+          </div>
+
+          {searchError && (
+            <div style={{ color: "#fda4af", fontSize: "0.86rem", marginBottom: 10 }}>
+              {searchError}
+            </div>
+          )}
+
+          {searching ? (
+            <p style={{ color: "var(--text-secondary)", fontSize: "0.88rem", margin: 0 }}>
+              Şarkılar aranıyor...
+            </p>
+          ) : searchResults.length > 0 ? (
+            <div style={{ display: "grid", gap: 8 }}>
+              {searchResults.map((track, idx) => {
+                const trackKey = `${track.spotify_track_id || track.track_name}-${track.artist_name}-${idx}`;
+                const addKey = `${track.spotify_track_id || track.track_name}-${track.artist_name}`;
+                const isPlaying = playingId === trackKey;
+                const isAdding = submittingTrackKey === addKey;
+
+                return (
+                  <div
+                    key={trackKey}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 12,
+                      padding: 10,
+                      borderRadius: 12,
+                      background: "rgba(255,255,255,0.03)",
+                      border: "1px solid rgba(255,255,255,0.07)",
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                      {track.artwork_url ? (
+                        <img
+                          src={track.artwork_url}
+                          alt={track.track_name}
+                          style={{ width: 44, height: 44, borderRadius: 8, objectFit: "cover", flexShrink: 0 }}
+                        />
+                      ) : (
+                        <div
+                          style={{
+                            width: 44,
+                            height: 44,
+                            borderRadius: 8,
+                            background: "rgba(255,255,255,0.06)",
+                            display: "grid",
+                            placeItems: "center",
+                            flexShrink: 0,
+                          }}
+                        >
+                          <Music size={18} />
+                        </div>
+                      )}
+
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 600, fontSize: "0.92rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                          {track.track_name}
+                        </div>
+                        <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                          {track.artist_name}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+                      {track.preview_url && (
+                        <button
+                          type="button"
+                          className="dj-btn dj-btn-secondary"
+                          style={{ padding: "7px 10px" }}
+                          onClick={() => handleTogglePreview(trackKey, track.preview_url)}
+                          aria-label={isPlaying ? "Önizlemeyi durdur" : "Önizleme dinle"}
+                        >
+                          {isPlaying ? <Pause size={15} /> : <Play size={15} />}
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        className="dj-btn dj-btn-primary"
+                        style={{ padding: "7px 12px", fontSize: "0.82rem" }}
+                        disabled={isAdding}
+                        onClick={() => handleAddRequest(track)}
+                      >
+                        <Plus size={15} />
+                        {isAdding ? "Ekleniyor..." : "İste"}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
+        </section>
+      )}
+
       <section style={{ display: "grid", gap: 10 }}>
-        {requests.length === 0 ? (
-          <div className="dj-card" style={{ padding: 24, textAlign: "center", color: "var(--text-secondary)" }}>
-            Henüz şarkı isteği yok. İlk parçayı sen ekle!
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <h2 style={{ margin: 0, fontSize: "1.1rem", display: "flex", alignItems: "center", gap: 8 }}>
+            <Radio size={18} color="#c084fc" />
+            Canlı İstek Sırası
+          </h2>
+          <span className="font-mono-num" style={{ fontSize: "0.82rem", color: "var(--text-secondary)" }}>
+            {sortedRequests.length} parça
+          </span>
+        </div>
+
+        {requestsLoading ? (
+          <p style={{ color: "var(--text-secondary)" }}>İstek listesi yükleniyor...</p>
+        ) : sortedRequests.length === 0 ? (
+          <div className="dj-card" style={{ padding: 20, color: "var(--text-secondary)" }}>
+            Henüz şarkı isteği girilmemiş. Yukarıdan ilk şarkıyı sen iste!
           </div>
         ) : (
-          requests.map((item, idx) => {
-            const alreadyVoted = votedRequestIds.has(item.id);
-            const busy = votingId === item.id;
+          sortedRequests.map((item, index) => {
+            const myVote = userVotes[item.id] || 0;
+            const isBusy = votingId === item.id;
+            const itemAudioKey = `req-${item.id}`;
+            const isPlaying = playingId === itemAudioKey;
 
             return (
               <div
@@ -476,33 +606,31 @@ export default function EventRequestsPage() {
                   gap: 12,
                 }}
               >
-                <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0, flex: 1 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
                   <span
                     className="font-mono-num"
                     style={{
-                      width: 26,
+                      width: 24,
                       textAlign: "center",
-                      fontSize: "0.88rem",
-                      color: idx < 3 ? "#c084fc" : "var(--text-secondary)",
+                      fontSize: "0.85rem",
+                      color: index < 3 ? "#c084fc" : "var(--text-secondary)",
                       fontWeight: 700,
-                      flexShrink: 0,
                     }}
                   >
-                    #{idx + 1}
+                    #{index + 1}
                   </span>
 
-                  {item.album_art_url ? (
+                  {item.artwork_url ? (
                     <img
-                      src={item.album_art_url}
+                      src={item.artwork_url}
                       alt={item.track_name}
-                      loading="lazy"
-                      style={{ width: 48, height: 48, borderRadius: 8, objectFit: "cover", flexShrink: 0 }}
+                      style={{ width: 46, height: 46, borderRadius: 8, objectFit: "cover", flexShrink: 0 }}
                     />
                   ) : (
                     <div
                       style={{
-                        width: 48,
-                        height: 48,
+                        width: 46,
+                        height: 46,
                         borderRadius: 8,
                         background: "rgba(255,255,255,0.06)",
                         display: "grid",
@@ -510,58 +638,56 @@ export default function EventRequestsPage() {
                         flexShrink: 0,
                       }}
                     >
-                      <Music size={20} color="#9ca3af" />
+                      <Music size={18} />
                     </div>
                   )}
 
                   <div style={{ minWidth: 0 }}>
-                    <div
-                      style={{
-                        fontWeight: 600,
-                        whiteSpace: "nowrap",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                      }}
-                    >
+                    <div style={{ fontWeight: 600, fontSize: "0.95rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                       {item.track_name}
                     </div>
-                    <div
-                      style={{
-                        fontSize: "0.84rem",
-                        color: "var(--text-secondary)",
-                        whiteSpace: "nowrap",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                      }}
-                    >
+                    <div style={{ fontSize: "0.82rem", color: "var(--text-secondary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                       {item.artist_name}
                       {item.requester_name ? ` • ${item.requester_name}` : ""}
                     </div>
                   </div>
                 </div>
 
-                <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+                  {item.preview_url && (
+                    <button
+                      type="button"
+                      className="dj-btn dj-btn-secondary"
+                      style={{ padding: "7px 9px" }}
+                      onClick={() => handleTogglePreview(itemAudioKey, item.preview_url)}
+                      aria-label={isPlaying ? "Önizlemeyi durdur" : "Önizleme dinle"}
+                    >
+                      {isPlaying ? <Pause size={14} /> : <Play size={14} />}
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     className="dj-btn dj-btn-secondary"
-                    disabled={!eventData.is_requests_open || alreadyVoted || busy}
+                    style={{
+                      padding: "7px 9px",
+                      borderColor: myVote === 1 ? "rgba(16,185,129,0.6)" : undefined,
+                      color: myVote === 1 ? "#6ee7b7" : undefined,
+                    }}
+                    disabled={isBusy}
                     onClick={() => handleVote(item.id, 1)}
                     aria-label="Beğen"
-                    style={{
-                      padding: "8px 10px",
-                      opacity: alreadyVoted ? 0.45 : 1,
-                    }}
                   >
-                    <ThumbsUp size={15} />
+                    <ThumbsUp size={14} />
                   </button>
 
                   <span
                     className="font-mono-num"
                     style={{
-                      minWidth: 30,
+                      minWidth: 28,
                       textAlign: "center",
                       fontWeight: 700,
-                      fontSize: "0.95rem",
+                      fontSize: "0.9rem",
                     }}
                   >
                     {item.score ?? 0}
@@ -570,15 +696,16 @@ export default function EventRequestsPage() {
                   <button
                     type="button"
                     className="dj-btn dj-btn-secondary"
-                    disabled={!eventData.is_requests_open || alreadyVoted || busy}
+                    style={{
+                      padding: "7px 9px",
+                      borderColor: myVote === -1 ? "rgba(244,63,94,0.6)" : undefined,
+                      color: myVote === -1 ? "#fda4af" : undefined,
+                    }}
+                    disabled={isBusy}
                     onClick={() => handleVote(item.id, -1)}
                     aria-label="Beğenme"
-                    style={{
-                      padding: "8px 10px",
-                      opacity: alreadyVoted ? 0.45 : 1,
-                    }}
                   >
-                    <ThumbsDown size={15} />
+                    <ThumbsDown size={14} />
                   </button>
                 </div>
               </div>
@@ -586,154 +713,6 @@ export default function EventRequestsPage() {
           })
         )}
       </section>
-
-      {modalOpen && (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 50,
-            background: "rgba(0,0,0,0.72)",
-            display: "grid",
-            placeItems: "center",
-            padding: 16,
-          }}
-        >
-          <div
-            className="dj-card"
-            style={{
-              width: "100%",
-              maxWidth: 540,
-              maxHeight: "88vh",
-              overflowY: "auto",
-              padding: 20,
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
-              <h2 style={{ margin: 0, fontSize: "1.1rem" }}>Şarkı Ara ve İstek Gönder</h2>
-              <button
-                type="button"
-                className="dj-btn dj-btn-secondary"
-                style={{ padding: 6 }}
-                onClick={() => {
-                  setModalOpen(false);
-                  setSelectedTrack(null);
-                }}
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <form onSubmit={handleSearchSubmit} style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-              <input
-                className="dj-input"
-                type="text"
-                placeholder="Şarkı veya sanatçı adı yaz..."
-                value={query}
-                onChange={(e) => handleQueryChange(e.target.value)}
-                style={{ flex: 1 }}
-              />
-              <button type="submit" className="dj-btn dj-btn-secondary" style={{ padding: "10px 14px" }}>
-                <Search size={17} />
-                Ara
-              </button>
-            </form>
-
-            {searching && (
-              <p style={{ color: "var(--text-secondary)", fontSize: "0.88rem" }}>Şarkılar aranıyor...</p>
-            )}
-            {searchError && (
-              <p style={{ color: "#fda4af", fontSize: "0.88rem" }}>{searchError}</p>
-            )}
-
-            {!searching && searchResults.length > 0 && (
-              <div style={{ display: "grid", gap: 8, marginBottom: 14 }}>
-                {searchResults.map((tr) => {
-                  const artUrl = tr.album?.images?.[0]?.url || "";
-                  const artistsText = Array.isArray(tr.artists)
-                    ? tr.artists.map((a) => a.name).filter(Boolean).join(", ")
-                    : "";
-                  const isPicked = selectedTrack?.id === tr.id;
-
-                  return (
-                    <button
-                      key={tr.id}
-                      type="button"
-                      onClick={() => setSelectedTrack(tr)}
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 10,
-                        padding: 8,
-                        borderRadius: 10,
-                        textAlign: "left",
-                        cursor: "pointer",
-                        background: isPicked ? "rgba(192,132,252,0.18)" : "rgba(255,255,255,0.03)",
-                        border: isPicked
-                          ? "1px solid rgba(192,132,252,0.75)"
-                          : "1px solid rgba(255,255,255,0.08)",
-                        color: "#f9fafb",
-                      }}
-                    >
-                      {artUrl ? (
-                        <img
-                          src={artUrl}
-                          alt={tr.name}
-                          loading="lazy"
-                          style={{ width: 42, height: 42, borderRadius: 6, objectFit: "cover", flexShrink: 0 }}
-                        />
-                      ) : (
-                        <div
-                          style={{
-                            width: 42,
-                            height: 42,
-                            borderRadius: 6,
-                            background: "rgba(255,255,255,0.08)",
-                            display: "grid",
-                            placeItems: "center",
-                            flexShrink: 0,
-                          }}
-                        >
-                          <Music size={18} />
-                        </div>
-                      )}
-                      <div style={{ minWidth: 0, flex: 1 }}>
-                        <div style={{ fontWeight: 600, fontSize: "0.92rem" }}>{tr.name}</div>
-                        <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>{artistsText}</div>
-                      </div>
-                      {isPicked && <CheckCircle2 size={18} color="#c084fc" />}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            <form onSubmit={handleAddRequest} style={{ display: "grid", gap: 10 }}>
-              <div>
-                <label style={{ display: "block", marginBottom: 6, fontSize: "0.84rem", color: "var(--text-secondary)" }}>
-                  Adın / Masa (isteğe bağlı)
-                </label>
-                <input
-                  className="dj-input"
-                  type="text"
-                  placeholder="Örn: Ali / Ön Sıra"
-                  value={requesterName}
-                  onChange={(e) => setRequesterName(e.target.value)}
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="dj-btn dj-btn-primary"
-                disabled={!selectedTrack || submittingRequest}
-                style={{ padding: "11px 16px" }}
-              >
-                {submittingRequest ? "Gönderiliyor..." : "İsteği Listeye Ekle"}
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
