@@ -11,6 +11,8 @@ import {
   Pause,
   ArrowLeft,
   Radio,
+  X,
+  User,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
@@ -67,7 +69,7 @@ async function searchTracks(query) {
     res = await fetch(url.toString(), { method: "GET" });
   } catch {
     throw new Error(
-      "Arama isteği engellendi veya ağ bağlantısı kurulamadı. Reklam engelleyici, VPN veya ağ ayarını kontrol et."
+      "Arama isteği engellendi veya ağ bağlantısı kurulamadı. Bağlantını kontrol edip tekrar dene."
     );
   }
 
@@ -314,6 +316,8 @@ export default function EventRequestsPage() {
       return;
     }
 
+    setSearchQuery("");
+    setSearchResults([]);
     setNotice(`"${track.track_name}" isteklere eklendi.`);
     await loadRequestsAndVotes(eventInfo.id);
   }
@@ -365,23 +369,38 @@ export default function EventRequestsPage() {
     });
   }, [requests]);
 
+  const shellStyle = {
+    width: "100%",
+    maxWidth: 640,
+    margin: "0 auto",
+    padding: "14px 12px 44px",
+    boxSizing: "border-box",
+    overflowX: "hidden",
+  };
+
   if (eventLoading) {
     return (
-      <div className="page-shell">
-        <p style={{ color: "var(--text-secondary)" }}>Etkinlik yükleniyor...</p>
+      <div className="page-shell" style={shellStyle}>
+        <p style={{ color: "var(--text-secondary)", textAlign: "center", paddingTop: 32 }}>
+          Etkinlik yükleniyor...
+        </p>
       </div>
     );
   }
 
   if (eventNotFound || !eventInfo) {
     return (
-      <div className="page-shell" style={{ maxWidth: 480 }}>
-        <section className="dj-card" style={{ padding: 24, textAlign: "center" }}>
-          <h1 style={{ margin: "0 0 10px", fontSize: "1.25rem" }}>Etkinlik Bulunamadı</h1>
+      <div className="page-shell" style={shellStyle}>
+        <section className="dj-card" style={{ padding: 22, textAlign: "center" }}>
+          <h1 style={{ margin: "0 0 8px", fontSize: "1.2rem" }}>Etkinlik Bulunamadı</h1>
           <p style={{ margin: "0 0 18px", color: "var(--text-secondary)", fontSize: "0.9rem" }}>
             Aradığın etkinlik bağlantısı geçersiz veya kaldırılmış olabilir.
           </p>
-          <Link to="/admin" className="dj-btn dj-btn-primary" style={{ textDecoration: "none", padding: "10px 16px" }}>
+          <Link
+            to="/admin"
+            className="dj-btn dj-btn-primary"
+            style={{ textDecoration: "none", padding: "11px 16px", display: "inline-flex", alignItems: "center", gap: 6 }}
+          >
             <ArrowLeft size={16} />
             Yönetim Paneline Dön
           </Link>
@@ -391,16 +410,32 @@ export default function EventRequestsPage() {
   }
 
   return (
-    <div className="page-shell">
-      <header className="dj-card" style={{ padding: 20, marginBottom: 18 }}>
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 16 }}>
+    <div className="page-shell" style={shellStyle}>
+      {/* 1. ETKİNLİK BAŞLIK KARTI */}
+      <header
+        className="dj-card"
+        style={{
+          padding: 16,
+          marginBottom: 14,
+          width: "100%",
+          boxSizing: "border-box",
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 14,
+            minWidth: 0,
+          }}
+        >
           {eventInfo.cover_image_url ? (
             <img
               src={eventInfo.cover_image_url}
               alt={eventInfo.title}
               style={{
-                width: 84,
-                height: 84,
+                width: 68,
+                height: 68,
                 borderRadius: 14,
                 objectFit: "cover",
                 flexShrink: 0,
@@ -410,8 +445,8 @@ export default function EventRequestsPage() {
           ) : (
             <div
               style={{
-                width: 84,
-                height: 84,
+                width: 68,
+                height: 68,
                 borderRadius: 14,
                 background: "rgba(192,132,252,0.12)",
                 border: "1px solid rgba(192,132,252,0.25)",
@@ -420,85 +455,190 @@ export default function EventRequestsPage() {
                 flexShrink: 0,
               }}
             >
-              <Disc3 size={34} color="#c084fc" />
+              <Disc3 size={30} color="#c084fc" />
             </div>
           )}
 
-          <div style={{ flex: 1, minWidth: 220 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-              <h1 style={{ margin: 0, fontSize: "1.4rem" }}>{eventInfo.title}</h1>
-              <span
-                className="font-mono-num"
-                style={{
-                  fontSize: "0.72rem",
-                  padding: "3px 9px",
-                  borderRadius: 999,
-                  background: eventInfo.is_requests_open
-                    ? "rgba(16,185,129,0.16)"
-                    : "rgba(244,63,94,0.16)",
-                  color: eventInfo.is_requests_open ? "#6ee7b7" : "#fda4af",
-                }}
-              >
-                {eventInfo.is_requests_open ? "CANLI İSTEKLER AÇIK" : "İSTEKLER KAPALI"}
-              </span>
-            </div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <span
+              className="font-mono-num"
+              style={{
+                display: "inline-block",
+                fontSize: "0.68rem",
+                fontWeight: 700,
+                letterSpacing: "0.03em",
+                padding: "3px 8px",
+                borderRadius: 999,
+                marginBottom: 6,
+                background: eventInfo.is_requests_open
+                  ? "rgba(16,185,129,0.16)"
+                  : "rgba(244,63,94,0.16)",
+                color: eventInfo.is_requests_open ? "#6ee7b7" : "#fda4af",
+              }}
+            >
+              {eventInfo.is_requests_open ? "● CANLI İSTEKLER AÇIK" : "● İSTEKLER KAPALI"}
+            </span>
 
-            {eventInfo.description && (
-              <p style={{ margin: "6px 0 0", color: "var(--text-secondary)", fontSize: "0.92rem" }}>
-                {eventInfo.description}
-              </p>
-            )}
+            <h1
+              style={{
+                margin: 0,
+                fontSize: "1.25rem",
+                lineHeight: 1.25,
+                wordBreak: "break-word",
+              }}
+            >
+              {eventInfo.title}
+            </h1>
           </div>
         </div>
+
+        {eventInfo.description && (
+          <p
+            style={{
+              margin: "12px 0 0",
+              paddingTop: 10,
+              borderTop: "1px solid rgba(255,255,255,0.07)",
+              color: "var(--text-secondary)",
+              fontSize: "0.88rem",
+              lineHeight: 1.45,
+              wordBreak: "break-word",
+            }}
+          >
+            {eventInfo.description}
+          </p>
+        )}
       </header>
 
+      {/* BİLDİRİM VE HATA MESAJLARI */}
       {error && (
-        <div className="dj-card" style={{ padding: 12, marginBottom: 14, borderColor: "rgba(244,63,94,0.45)", color: "#fda4af" }}>
+        <div
+          className="dj-card"
+          style={{
+            padding: "11px 14px",
+            marginBottom: 12,
+            borderColor: "rgba(244,63,94,0.45)",
+            color: "#fda4af",
+            fontSize: "0.88rem",
+            wordBreak: "break-word",
+          }}
+        >
           {error}
         </div>
       )}
       {notice && (
-        <div className="dj-card" style={{ padding: 12, marginBottom: 14, borderColor: "rgba(16,185,129,0.45)", color: "#6ee7b7" }}>
+        <div
+          className="dj-card"
+          style={{
+            padding: "11px 14px",
+            marginBottom: 12,
+            borderColor: "rgba(16,185,129,0.45)",
+            color: "#6ee7b7",
+            fontSize: "0.88rem",
+            wordBreak: "break-word",
+          }}
+        >
           {notice}
         </div>
       )}
 
+      {/* 2. YENİ ŞARKI İSTEME BÖLÜMÜ */}
       {eventInfo.is_requests_open && (
-        <section className="dj-card" style={{ padding: 18, marginBottom: 20 }}>
-          <h2 style={{ margin: "0 0 12px", fontSize: "1.05rem", display: "flex", alignItems: "center", gap: 8 }}>
+        <section
+          className="dj-card"
+          style={{
+            padding: 16,
+            marginBottom: 18,
+            width: "100%",
+            boxSizing: "border-box",
+          }}
+        >
+          <h2
+            style={{
+              margin: "0 0 12px",
+              fontSize: "1rem",
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+            }}
+          >
             <Search size={18} color="#c084fc" />
-            Şarkı Ara ve İstek Gönder
+            Yeni Şarkı İste
           </h2>
 
-          <div style={{ display: "grid", gap: 10, marginBottom: 14 }}>
+          <div style={{ display: "grid", gap: 10 }}>
+            <div style={{ position: "relative", width: "100%" }}>
+              <input
+                className="dj-input"
+                type="text"
+                placeholder="Şarkı adı veya sanatçı ara..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                style={{
+                  width: "100%",
+                  boxSizing: "border-box",
+                  paddingRight: searchQuery ? 38 : 12,
+                  fontSize: "16px",
+                  minHeight: 44,
+                }}
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  aria-label="Aramayı temizle"
+                  style={{
+                    position: "absolute",
+                    right: 8,
+                    top: "50%",
+                    transform: "translateY(-50%)",
+                    background: "transparent",
+                    border: "none",
+                    color: "var(--text-secondary)",
+                    padding: 6,
+                    cursor: "pointer",
+                    display: "grid",
+                    placeItems: "center",
+                  }}
+                >
+                  <X size={16} />
+                </button>
+              )}
+            </div>
+
             <input
               className="dj-input"
               type="text"
-              placeholder="Şarkı adı veya sanatçı yaz..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-            <input
-              className="dj-input"
-              type="text"
-              placeholder="Adın veya masan (isteğe bağlı, örn: Masada Ali)"
+              placeholder="Adın veya masan (isteğe bağlı)"
               value={requesterName}
               onChange={(e) => setRequesterName(e.target.value)}
+              style={{
+                width: "100%",
+                boxSizing: "border-box",
+                fontSize: "16px",
+                minHeight: 42,
+              }}
             />
           </div>
 
           {searchError && (
-            <div style={{ color: "#fda4af", fontSize: "0.86rem", marginBottom: 10 }}>
+            <div
+              style={{
+                color: "#fda4af",
+                fontSize: "0.85rem",
+                marginTop: 10,
+                wordBreak: "break-word",
+              }}
+            >
               {searchError}
             </div>
           )}
 
           {searching ? (
-            <p style={{ color: "var(--text-secondary)", fontSize: "0.88rem", margin: 0 }}>
+            <p style={{ color: "var(--text-secondary)", fontSize: "0.88rem", margin: "12px 0 0" }}>
               Şarkılar aranıyor...
             </p>
           ) : searchResults.length > 0 ? (
-            <div style={{ display: "grid", gap: 8 }}>
+            <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
               {searchResults.map((track, idx) => {
                 const trackKey = `${track.spotify_track_id || track.track_name}-${track.artist_name}-${idx}`;
                 const addKey = `${track.spotify_track_id || track.track_name}-${track.artist_name}`;
@@ -511,44 +651,67 @@ export default function EventRequestsPage() {
                     style={{
                       display: "flex",
                       alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: 12,
+                      gap: 10,
                       padding: 10,
                       borderRadius: 12,
-                      background: "rgba(255,255,255,0.03)",
-                      border: "1px solid rgba(255,255,255,0.07)",
+                      background: "rgba(255,255,255,0.035)",
+                      border: "1px solid rgba(255,255,255,0.08)",
+                      minWidth: 0,
+                      width: "100%",
+                      boxSizing: "border-box",
                     }}
                   >
-                    <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-                      {track.artwork_url ? (
-                        <img
-                          src={track.artwork_url}
-                          alt={track.track_name}
-                          style={{ width: 44, height: 44, borderRadius: 8, objectFit: "cover", flexShrink: 0 }}
-                        />
-                      ) : (
-                        <div
-                          style={{
-                            width: 44,
-                            height: 44,
-                            borderRadius: 8,
-                            background: "rgba(255,255,255,0.06)",
-                            display: "grid",
-                            placeItems: "center",
-                            flexShrink: 0,
-                          }}
-                        >
-                          <Music size={18} />
-                        </div>
-                      )}
+                    {track.artwork_url ? (
+                      <img
+                        src={track.artwork_url}
+                        alt={track.track_name}
+                        style={{
+                          width: 44,
+                          height: 44,
+                          borderRadius: 8,
+                          objectFit: "cover",
+                          flexShrink: 0,
+                        }}
+                      />
+                    ) : (
+                      <div
+                        style={{
+                          width: 44,
+                          height: 44,
+                          borderRadius: 8,
+                          background: "rgba(255,255,255,0.06)",
+                          display: "grid",
+                          placeItems: "center",
+                          flexShrink: 0,
+                        }}
+                      >
+                        <Music size={18} />
+                      </div>
+                    )}
 
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ fontWeight: 600, fontSize: "0.92rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                          {track.track_name}
-                        </div>
-                        <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                          {track.artist_name}
-                        </div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div
+                        style={{
+                          fontWeight: 600,
+                          fontSize: "0.9rem",
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                        }}
+                      >
+                        {track.track_name}
+                      </div>
+                      <div
+                        style={{
+                          fontSize: "0.78rem",
+                          color: "var(--text-secondary)",
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          marginTop: 2,
+                        }}
+                      >
+                        {track.artist_name}
                       </div>
                     </div>
 
@@ -557,7 +720,13 @@ export default function EventRequestsPage() {
                         <button
                           type="button"
                           className="dj-btn dj-btn-secondary"
-                          style={{ padding: "7px 10px" }}
+                          style={{
+                            width: 36,
+                            height: 36,
+                            padding: 0,
+                            display: "grid",
+                            placeItems: "center",
+                          }}
                           onClick={() => handleTogglePreview(trackKey, track.preview_url)}
                           aria-label={isPlaying ? "Önizlemeyi durdur" : "Önizleme dinle"}
                         >
@@ -568,12 +737,19 @@ export default function EventRequestsPage() {
                       <button
                         type="button"
                         className="dj-btn dj-btn-primary"
-                        style={{ padding: "7px 12px", fontSize: "0.82rem" }}
+                        style={{
+                          height: 36,
+                          padding: "0 12px",
+                          fontSize: "0.82rem",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 4,
+                        }}
                         disabled={isAdding}
                         onClick={() => handleAddRequest(track)}
                       >
                         <Plus size={15} />
-                        {isAdding ? "Ekleniyor..." : "İste"}
+                        {isAdding ? "..." : "İste"}
                       </button>
                     </div>
                   </div>
@@ -584,21 +760,56 @@ export default function EventRequestsPage() {
         </section>
       )}
 
-      <section style={{ display: "grid", gap: 10 }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <h2 style={{ margin: 0, fontSize: "1.1rem", display: "flex", alignItems: "center", gap: 8 }}>
+      {/* 3. CANLI İSTEK ŞARKILAR LİSTESİ */}
+      <section style={{ display: "grid", gap: 10, width: "100%" }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            padding: "0 2px",
+          }}
+        >
+          <h2
+            style={{
+              margin: 0,
+              fontSize: "1.05rem",
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+            }}
+          >
             <Radio size={18} color="#c084fc" />
-            Canlı İstek Sırası
+            İstek Şarkılar
           </h2>
-          <span className="font-mono-num" style={{ fontSize: "0.82rem", color: "var(--text-secondary)" }}>
+          <span
+            className="font-mono-num"
+            style={{
+              fontSize: "0.8rem",
+              color: "var(--text-secondary)",
+              background: "rgba(255,255,255,0.05)",
+              padding: "3px 9px",
+              borderRadius: 999,
+            }}
+          >
             {sortedRequests.length} parça
           </span>
         </div>
 
         {requestsLoading ? (
-          <p style={{ color: "var(--text-secondary)" }}>İstek listesi yükleniyor...</p>
+          <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem" }}>
+            İstek listesi yükleniyor...
+          </p>
         ) : sortedRequests.length === 0 ? (
-          <div className="dj-card" style={{ padding: 20, color: "var(--text-secondary)" }}>
+          <div
+            className="dj-card"
+            style={{
+              padding: 20,
+              color: "var(--text-secondary)",
+              fontSize: "0.9rem",
+              textAlign: "center",
+            }}
+          >
             Henüz şarkı isteği girilmemiş. Yukarıdan ilk şarkıyı sen iste!
           </div>
         ) : (
@@ -609,26 +820,38 @@ export default function EventRequestsPage() {
             const isPlaying = playingId === itemAudioKey;
 
             return (
-              <div
+              <article
                 key={item.id}
                 className="dj-card"
                 style={{
-                  padding: "12px 14px",
+                  padding: 12,
                   display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 12,
+                  flexDirection: "column",
+                  gap: 10,
+                  width: "100%",
+                  boxSizing: "border-box",
+                  minWidth: 0,
                 }}
               >
-                <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
+                {/* Üst Satır: Sıra + Kapak + Şarkı Bilgisi + Önizleme */}
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 10,
+                    minWidth: 0,
+                    width: "100%",
+                  }}
+                >
                   <span
                     className="font-mono-num"
                     style={{
-                      width: 24,
+                      minWidth: 26,
                       textAlign: "center",
-                      fontSize: "0.85rem",
+                      fontSize: "0.82rem",
                       color: index < 3 ? "#c084fc" : "var(--text-secondary)",
                       fontWeight: 700,
+                      flexShrink: 0,
                     }}
                   >
                     #{index + 1}
@@ -638,14 +861,20 @@ export default function EventRequestsPage() {
                     <img
                       src={item.artwork_url}
                       alt={item.track_name}
-                      style={{ width: 46, height: 46, borderRadius: 8, objectFit: "cover", flexShrink: 0 }}
+                      style={{
+                        width: 48,
+                        height: 48,
+                        borderRadius: 10,
+                        objectFit: "cover",
+                        flexShrink: 0,
+                      }}
                     />
                   ) : (
                     <div
                       style={{
-                        width: 46,
-                        height: 46,
-                        borderRadius: 8,
+                        width: 48,
+                        height: 48,
+                        borderRadius: 10,
                         background: "rgba(255,255,255,0.06)",
                         display: "grid",
                         placeItems: "center",
@@ -656,73 +885,146 @@ export default function EventRequestsPage() {
                     </div>
                   )}
 
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontWeight: 600, fontSize: "0.95rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div
+                      style={{
+                        fontWeight: 600,
+                        fontSize: "0.94rem",
+                        lineHeight: 1.3,
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                      }}
+                    >
                       {item.track_name}
                     </div>
-                    <div style={{ fontSize: "0.82rem", color: "var(--text-secondary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                    <div
+                      style={{
+                        fontSize: "0.8rem",
+                        color: "var(--text-secondary)",
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        marginTop: 2,
+                      }}
+                    >
                       {item.artist_name}
-                      {item.requester_name ? ` • ${item.requester_name}` : ""}
                     </div>
                   </div>
-                </div>
 
-                <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
                   {item.preview_url && (
                     <button
                       type="button"
                       className="dj-btn dj-btn-secondary"
-                      style={{ padding: "7px 9px" }}
+                      style={{
+                        width: 38,
+                        height: 38,
+                        padding: 0,
+                        flexShrink: 0,
+                        display: "grid",
+                        placeItems: "center",
+                      }}
                       onClick={() => handleTogglePreview(itemAudioKey, item.preview_url)}
                       aria-label={isPlaying ? "Önizlemeyi durdur" : "Önizleme dinle"}
                     >
-                      {isPlaying ? <Pause size={14} /> : <Play size={14} />}
+                      {isPlaying ? <Pause size={15} /> : <Play size={15} />}
                     </button>
                   )}
-
-                  <button
-                    type="button"
-                    className="dj-btn dj-btn-secondary"
-                    style={{
-                      padding: "7px 9px",
-                      borderColor: myVote === 1 ? "rgba(16,185,129,0.6)" : undefined,
-                      color: myVote === 1 ? "#6ee7b7" : undefined,
-                    }}
-                    disabled={isBusy}
-                    onClick={() => handleVote(item.id, 1)}
-                    aria-label="Beğen"
-                  >
-                    <ThumbsUp size={14} />
-                  </button>
-
-                  <span
-                    className="font-mono-num"
-                    style={{
-                      minWidth: 28,
-                      textAlign: "center",
-                      fontWeight: 700,
-                      fontSize: "0.9rem",
-                    }}
-                  >
-                    {item.score ?? 0}
-                  </span>
-
-                  <button
-                    type="button"
-                    className="dj-btn dj-btn-secondary"
-                    style={{
-                      padding: "7px 9px",
-                      borderColor: myVote === -1 ? "rgba(244,63,94,0.6)" : undefined,
-                      color: myVote === -1 ? "#fda4af" : undefined,
-                    }}
-                    disabled={isBusy}
-                    onClick={() => handleVote(item.id, -1)}
-                    aria-label="Beğenme"
-                  >
-                    <ThumbsDown size={14} />
-                  </button>
                 </div>
-              </div>
+
+                {/* Alt Satır: İsteyen Kişi + Dokunmatik Oylama Çubuğu */}
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 8,
+                    paddingTop: 8,
+                    borderTop: "1px solid rgba(255,255,255,0.06)",
+                    minWidth: 0,
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 5,
+                      fontSize: "0.78rem",
+                      color: "var(--text-secondary)",
+                      minWidth: 0,
+                      flex: 1,
+                    }}
+                  >
+                    <User size={13} style={{ flexShrink: 0, opacity: 0.75 }} />
+                    <span
+                      style={{
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                      }}
+                    >
+                      {item.requester_name || "Katılımcı isteği"}
+                    </span>
+                  </div>
+
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+                    <button
+                      type="button"
+                      className="dj-btn dj-btn-secondary"
+                      style={{
+                        height: 36,
+                        padding: "0 12px",
+                        borderColor: myVote === 1 ? "rgba(16,185,129,0.65)" : undefined,
+                        background: myVote === 1 ? "rgba(16,185,129,0.14)" : undefined,
+                        color: myVote === 1 ? "#6ee7b7" : undefined,
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 5,
+                        fontSize: "0.8rem",
+                      }}
+                      disabled={isBusy}
+                      onClick={() => handleVote(item.id, 1)}
+                      aria-label="Beğen"
+                    >
+                      <ThumbsUp size={14} />
+                      <span>Oy Ver</span>
+                    </button>
+
+                    <span
+                      className="font-mono-num"
+                      style={{
+                        minWidth: 30,
+                        textAlign: "center",
+                        fontWeight: 700,
+                        fontSize: "0.92rem",
+                        color: (item.score ?? 0) > 0 ? "#e9d5ff" : "var(--text-secondary)",
+                      }}
+                    >
+                      {item.score ?? 0}
+                    </span>
+
+                    <button
+                      type="button"
+                      className="dj-btn dj-btn-secondary"
+                      style={{
+                        width: 36,
+                        height: 36,
+                        padding: 0,
+                        borderColor: myVote === -1 ? "rgba(244,63,94,0.65)" : undefined,
+                        background: myVote === -1 ? "rgba(244,63,94,0.14)" : undefined,
+                        color: myVote === -1 ? "#fda4af" : undefined,
+                        display: "grid",
+                        placeItems: "center",
+                      }}
+                      disabled={isBusy}
+                      onClick={() => handleVote(item.id, -1)}
+                      aria-label="Beğenme"
+                    >
+                      <ThumbsDown size={14} />
+                    </button>
+                  </div>
+                </div>
+              </article>
             );
           })
         )}

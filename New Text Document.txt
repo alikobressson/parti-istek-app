@@ -7,7 +7,39 @@ secret id
 d18878a4cba94d4b8478e5629ef29948
 
 
+
+supabase link --project-ref jnenwjhmkzlioanxhojo
+
+supabase secrets set \
+  SPOTIFY_CLIENT_ID="941164732ecf486e8b54024cfb8e7128" \
+  SPOTIFY_CLIENT_SECRET="d18878a4cba94d4b8478e5629ef29948" \
+  SPOTIFY_REFRESH_TOKEN="AQCCKTr-tp3l1dtXIF4XiI03nD464fTu9OKZj6dVhpfYkqnaiC-vWb57fzAdfgieBwoYAN5XOeN9Disun1SAfTfFbYa3k6YMKVvRgrMkFXaDVQ-DPYRgO4xAFeq9BQmhqUA"
+
+supabase functions deploy spotify-export --no-verify-jwt
+
+
+
+
+
+
 https://accounts.spotify.com/authorize?response_type=code&client_id=941164732ecf486e8b54024cfb8e7128&scope=playlist-modify-public%20playlist-modify-private&redirect_uri=https://parti-istek-app.vercel.app/admin
 
 
 code=AQCPgcbCWfS7K_-zYa-aLhlTDleST7KRRXE9uWbRKkQMHR6TgKqq5VUZF60oe0nGTNB5x0szveDQdjsHSw3Mh3tNaWkqifOUrZsC8UO7zlJ_WHz8yNGlNfS5WTep1tp3KPjgXg16AGUfl3Vh2I0K6wf3n7Sst5qy4jqplVSDc0JY3HyFLTHUJDYKSd9av2XT9qdMUtLhUguGxBM_MT6NDXlRIB0JrVi_ejGqzLvRALeJVm6knHYUZGkfCyk7ly5M30vQRXLBaG7D2CanVNavWC6WdshxFYMCSlLx2e6gYWObYpQE&ubi=CAIQuobIuqM0GiQzOTY1MWFlMS0yY2ZlLTQyMzgtOTAyMC04MjczOTM5NGRiZDkiJGRlYTgwNjUyLTc1OTUtNDE1MS1iNjQ0LTgyMTIwYTdmYjFjNjokZGVhODA2NTItNzU5NS00MTUxLWI2NDQtODIxMjBhN2ZiMWM2QhB1c2VyX2ludGVyYWN0aW9uSiRhMTVlYzYwYy02ZmMyLTRlOGUtYjVkNS0wMjk3NWI4YTE2MzlQAA%3D%3D
+
+
+curl -s -X POST "https://accounts.spotify.com/api/token" \
+  -H "Content-Type: application/x-www-form-urlencoded" \
+  -d "grant_type=authorization_code" \
+  -d "code=AQCPgcbCWfS7K_-zYa-aLhlTDleST7KRRXE9uWbRKkQMHR6TgKqq5VUZF60oe0nGTNB5x0szveDQdjsHSw3Mh3tNaWkqifOUrZsC8UO7zlJ_WHz8yNGlNfS5WTep1tp3KPjgXg16AGUfl3Vh2I0K6wf3n7Sst5qy4jqplVSDc0JY3HyFLTHUJDYKSd9av2XT9qdMUtLhUguGxBM_MT6NDXlRIB0JrVi_ejGqzLvRALeJVm6knHYUZGkfCyk7ly5M30vQRXLBaG7D2CanVNavWC6WdshxFYMCSlLx2e6gYWObYpQE&ubi=CAIQuobIuqM0GiQzOTY1MWFlMS0yY2ZlLTQyMzgtOTAyMC04MjczOTM5NGRiZDkiJGRlYTgwNjUyLTc1OTUtNDE1MS1iNjQ0LTgyMTIwYTdmYjFjNjokZGVhODA2NTItNzU5NS00MTUxLWI2NDQtODIxMjBhN2ZiMWM2QhB1c2VyX2ludGVyYWN0aW9uSiRhMTVlYzYwYy02ZmMyLTRlOGUtYjVkNS0wMjk3NWI4YTE2MzlQAA%3D%3D" \
+
+
+
+
+
+  -d "redirect_uri=https://parti-istek-app.vercel.app/admin" \
+  -d "client_id=941164732ecf486e8b54024cfb8e7128" \
+  -d "client_secret=d18878a4cba94d4b8478e5629ef29948"
+
+
+https://accounts.spotify.com/authorize?response_type=code&client_id=941164732ecf486e8b54024cfb8e7128&scope=playlist-modify-public%20playlist-modify-private&redirect_uri=https://parti-istek-app.vercel.app/admin
