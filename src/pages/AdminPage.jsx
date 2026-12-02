@@ -84,7 +84,7 @@ async function uploadCoverFile(file, slug) {
     throw new Error("Lütfen geçerli bir görsel dosyası seç.");
   }
 
-  const maxBytes = 5 * 1024 * 1024; // 5 MB
+  const maxBytes = 5 * 1024 * 1024;
   if (file.size > maxBytes) {
     throw new Error("Görsel boyutu en fazla 5 MB olabilir.");
   }
@@ -815,4 +815,212 @@ export default function AdminPage() {
                     className="dj-btn dj-btn-secondary"
                     disabled={exportingEventId === ev.id}
                     onClick={() => handleExportToSpotify(ev)}
-                    style={{ padding: "7px 12px", fontSize: "0.8
+                    style={{ padding: "7px 12px", fontSize: "0.84rem" }}
+                  >
+                    <ListMusic size={15} />
+                    {exportingEventId === ev.id ? "Aktarılıyor..." : "Spotify'a Aktar"}
+                  </button>
+                </div>
+
+                {isEditing && (
+                  <form
+                    onSubmit={(e) => handleSaveEventEdit(e, ev)}
+                    style={{
+                      marginTop: 16,
+                      paddingTop: 16,
+                      borderTop: "1px solid rgba(255,255,255,0.08)",
+                      display: "grid",
+                      gap: 12,
+                    }}
+                  >
+                    <div>
+                      <label style={{ display: "block", marginBottom: 6, fontSize: "0.84rem", color: "var(--text-secondary)" }}>
+                        Etkinlik Adı *
+                      </label>
+                      <input
+                        className="dj-input"
+                        type="text"
+                        required
+                        value={editTitle}
+                        onChange={(e) => setEditTitle(e.target.value)}
+                      />
+                    </div>
+
+                    <div>
+                      <label style={{ display: "block", marginBottom: 6, fontSize: "0.84rem", color: "var(--text-secondary)" }}>
+                        Açıklama
+                      </label>
+                      <input
+                        className="dj-input"
+                        type="text"
+                        value={editDescription}
+                        onChange={(e) => setEditDescription(e.target.value)}
+                      />
+                    </div>
+
+                    <div style={{ display: "grid", gap: 10 }}>
+                      <label style={{ display: "block", fontSize: "0.84rem", color: "var(--text-secondary)" }}>
+                        Kapak Görseli (Bilgisayardan Yükle)
+                      </label>
+
+                      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 14 }}>
+                        {editNewCoverPreview ? (
+                          <img
+                            src={editNewCoverPreview}
+                            alt="Yeni seçilen görsel"
+                            style={{ width: 72, height: 72, borderRadius: 10, objectFit: "cover" }}
+                          />
+                        ) : editExistingCoverUrl ? (
+                          <img
+                            src={editExistingCoverUrl}
+                            alt="Mevcut görsel"
+                            style={{ width: 72, height: 72, borderRadius: 10, objectFit: "cover" }}
+                          />
+                        ) : (
+                          <div
+                            style={{
+                              width: 72,
+                              height: 72,
+                              borderRadius: 10,
+                              background: "rgba(255,255,255,0.04)",
+                              display: "grid",
+                              placeItems: "center",
+                              color: "var(--text-secondary)",
+                              fontSize: "0.75rem",
+                            }}
+                          >
+                            Görsel Yok
+                          </div>
+                        )}
+
+                        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={handleEditFileChange}
+                            style={{ fontSize: "0.84rem", color: "var(--text-secondary)" }}
+                          />
+                          <span style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>
+                            {editNewCoverPreview
+                              ? "Yeni görsel seçildi; kaydedince yüklenecek."
+                              : editExistingCoverUrl
+                              ? "Mevcut kapak görseli gösteriliyor. Değiştirmek için dosya seç."
+                              : "Bilgisayardan yeni bir görsel seçebilirsin (maks. 5 MB)."}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.88rem", cursor: "pointer" }}>
+                      <input
+                        type="checkbox"
+                        checked={editRequestsOpen}
+                        onChange={(e) => setEditRequestsOpen(e.target.checked)}
+                      />
+                      İstek alımı açık olsun
+                    </label>
+
+                    <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+                      <button
+                        type="button"
+                        className="dj-btn dj-btn-secondary"
+                        style={{ padding: "9px 14px" }}
+                        onClick={cancelEditingEvent}
+                      >
+                        İptal
+                      </button>
+                      <button
+                        type="submit"
+                        className="dj-btn dj-btn-primary"
+                        disabled={savingEdit}
+                        style={{ padding: "9px 16px" }}
+                      >
+                        <Save size={16} />
+                        {savingEdit ? "Kaydediliyor..." : "Değişiklikleri Kaydet"}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            );
+          })
+        )}
+      </section>
+
+      <section style={{ display: "grid", gap: 12 }}>
+        <div style={{ display: "flex", justifyContent: "flex-start" }}>
+          <button
+            type="button"
+            className="dj-btn dj-btn-primary"
+            onClick={() => setShowCreateForm((prev) => !prev)}
+            style={{ padding: "11px 18px" }}
+          >
+            {showCreateForm ? <X size={18} /> : <PlusCircle size={18} />}
+            {showCreateForm ? "Yeni Etkinlik Formunu Kapat" : "Yeni Etkinlik Ekle"}
+          </button>
+        </div>
+
+        {showCreateForm && (
+          <div className="dj-card" style={{ padding: 20 }}>
+            <h2 style={{ margin: "0 0 14px", fontSize: "1.1rem" }}>Yeni Etkinlik Oluştur</h2>
+
+            <form onSubmit={handleCreateEvent} style={{ display: "grid", gap: 12 }}>
+              <div>
+                <label style={{ display: "block", marginBottom: 6, fontSize: "0.85rem", color: "var(--text-secondary)" }}>
+                  Etkinlik Adı *
+                </label>
+                <input
+                  className="dj-input"
+                  type="text"
+                  required
+                  placeholder="Örn: Atom Yılbaşı 27"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: "block", marginBottom: 6, fontSize: "0.85rem", color: "var(--text-secondary)" }}>
+                  Açıklama (isteğe bağlı)
+                </label>
+                <input
+                  className="dj-input"
+                  type="text"
+                  placeholder="Örn: Şarkını seç, oyla ve kabine yön ver"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: "block", marginBottom: 6, fontSize: "0.85rem", color: "var(--text-secondary)" }}>
+                  Kapak Görseli (Bilgisayardan Seç - maks. 5 MB)
+                </label>
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
+                  {coverPreviewUrl && (
+                    <img
+                      src={coverPreviewUrl}
+                      alt="Önizleme"
+                      style={{ width: 64, height: 64, borderRadius: 10, objectFit: "cover" }}
+                    />
+                  )}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleCreateFileChange}
+                    style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}
+                  />
+                </div>
+              </div>
+
+              <button type="submit" className="dj-btn dj-btn-primary" disabled={creating} style={{ padding: "11px 16px" }}>
+                <Upload size={18} />
+                {creating ? "Oluşturuluyor..." : "Etkinliği Oluştur"}
+              </button>
+            </form>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
