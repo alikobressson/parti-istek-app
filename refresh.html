@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="tr">
+<head><meta charset="utf-8"><title>Spotify Refresh Token</title></head>
+<body style="font-family:sans-serif;background:#111;color:#fff;padding:24px;">
+  <h3>Sonuç:</h3>
+  <pre id="out" style="background:#1f2937;padding:16px;border-radius:8px;white-space:pre-wrap;"></pre>
+  <script>
+    const clientId = "941164732ecf486e8b54024cfb8e7128";
+    const clientSecret = "d18878a4cba94d4b8478e5629ef29948";
+    const code = "AQAGACWabtkkx5zHEn3iFyVpINEh6Yj8bX4w1JGCux7EwsBDN1rksMOo_e7ukdAvPlyIGvE54tpMpnrbzqX0ny-SHIiVwNSrwILaI_-o0O24BBnZPcRtzegnDpjHSQR9SCbY6kioj7-xM1xa_BdctR5y1--mKhk-mvdWLoRIgAXVX3pbDwyuje7fHNqyxID-9CYI8HeCJqh6xLuT97gzjmOKrnwFrOuTck-ZpdT94cR-V3VTN3VPlApf7O8K2WE2-6Pqy4MDI29WNEB8s4col_veYQASeaQZABquOlOUXn6HA5uQ";
+    const redirectUri = "https://parti-istek-app.vercel.app/admin";
+
+    const body = new URLSearchParams({
+      grant_type: "authorization_code",
+      code,
+      redirect_uri: redirectUri,
+      client_id: clientId,
+      client_secret: clientSecret,
+    });
+
+    fetch("https://accounts.spotify.com/api/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body,
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        document.getElementById("out").textContent = JSON.stringify(d, null, 2);
+      })
+      .catch((e) => {
+        document.getElementById("out").textContent = "Hata: " + e.message;
+      });
+  </script>
+</body>
+</html>
