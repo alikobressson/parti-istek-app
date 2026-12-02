@@ -198,6 +198,7 @@ serve(async (req: Request) => {
     );
   } catch (err) {
     const message = err instanceof Error ? err.message : "Bilinmeyen hata";
+    console.error("spotify-export error:", message);
     return new Response(JSON.stringify({ error: message }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },

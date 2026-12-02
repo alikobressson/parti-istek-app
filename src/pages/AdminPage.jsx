@@ -120,7 +120,6 @@ export default function AdminPage() {
   const [events, setEvents] = useState([]);
   const [eventsLoading, setEventsLoading] = useState(false);
 
-  // Alt kısımda açılan yeni etkinlik formu
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -128,7 +127,6 @@ export default function AdminPage() {
   const [coverPreviewUrl, setCoverPreviewUrl] = useState("");
   const [creating, setCreating] = useState(false);
 
-  // "Adı Değiştir" / Etkinlik düzenleme durumu
   const [editingEventId, setEditingEventId] = useState(null);
   const [editTitle, setEditTitle] = useState("");
   const [editDescription, setEditDescription] = useState("");
@@ -138,7 +136,6 @@ export default function AdminPage() {
   const [editRequestsOpen, setEditRequestsOpen] = useState(true);
   const [savingEdit, setSavingEdit] = useState(false);
 
-  // Spotify playlist adları ve manuel aktarım durumu
   const [playlistNames, setPlaylistNames] = useState({});
   const [exportingEventId, setExportingEventId] = useState(null);
 
@@ -493,14 +490,25 @@ export default function AdminPage() {
       setExportingEventId(null);
 
       if (fnErr) {
-        setError(
-          "Spotify aktarım Edge Function ('spotify-export') henüz aktif değil veya yapılandırılmamış. " +
-            "Supabase'de 'spotify-export' fonksiyonunu ve Spotify token secret'larını tanımladıktan sonra tekrar dene."
-        );
+        let detail = fnErr.message || "Edge Function çağrısı başarısız.";
+        if (fnErr.context && typeof fnErr.context.json === "function") {
+          try {
+            const errBody = await fnErr.context.json();
+            if (errBody?.error) detail = errBody.error;
+          } catch {
+            // JSON parse edilemezse mevcut mesajı koru
+          }
+        }
+        setError(`Spotify aktarım hatası: ${detail}`);
         return;
       }
 
-      const addedCount = data?.addedCount ?? reqRows.length;
+      if (data?.error) {
+        setError(`Spotify aktarım hatası: ${data.error}`);
+        return;
+      }
+
+      const addedCount = data?.addedCount ?? 0;
       const playlistUrl = data?.playlistUrl;
       setNotice(
         playlistUrl
@@ -509,7 +517,7 @@ export default function AdminPage() {
       );
     } catch (err) {
       setExportingEventId(null);
-      setError(err.message || "Spotify aktarımında hata oluştu.");
+      setError(err instanceof Error ? err.message : "Spotify aktarımında hata oluştu.");
     }
   }
 
@@ -635,7 +643,6 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* 1. Etkinlik Listesi (Açık olanlar üstte) */}
       <section style={{ display: "grid", gap: 14, marginBottom: 24 }}>
         <h2 style={{ margin: 0, fontSize: "1.1rem" }}>Etkinliklerim</h2>
 
@@ -780,7 +787,6 @@ export default function AdminPage() {
                   </div>
                 </div>
 
-                {/* Manuel Spotify Playlist Aktarma Barı */}
                 <div
                   style={{
                     marginTop: 14,
@@ -816,7 +822,6 @@ export default function AdminPage() {
                   </button>
                 </div>
 
-                {/* "Adı Değiştir" / Etkinlik & Görsel Düzenleme Formu */}
                 {isEditing && (
                   <form
                     onSubmit={(e) => handleSaveEventEdit(e, ev)}
@@ -942,7 +947,6 @@ export default function AdminPage() {
         )}
       </section>
 
-      {/* 2. Sayfanın Altında Butonla Açılan Yeni Etkinlik Formu */}
       <section style={{ display: "grid", gap: 12 }}>
         <div style={{ display: "flex", justifyContent: "flex-start" }}>
           <button
@@ -1019,4 +1023,3 @@ export default function AdminPage() {
       </section>
     </div>
   );
-}
