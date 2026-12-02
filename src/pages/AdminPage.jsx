@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { QRCodeCanvas } from "qrcode.react";
 import {
@@ -11,6 +11,9 @@ import {
   Lock,
   Unlock,
   Trash2,
+  SlidersHorizontal,
+  X,
+  Save,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
@@ -65,10 +68,20 @@ export default function AdminPage() {
 
   const [events, setEvents] = useState([]);
   const [eventsLoading, setEventsLoading] = useState(false);
+
+  const [showCreateForm, setShowCreateForm] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [coverUrl, setCoverUrl] = useState("");
   const [creating, setCreating] = useState(false);
+
+  const [editingEventId, setEditingEventId] = useState(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [editCoverUrl, setEditCoverUrl] = useState("");
+  const [editRequestsOpen, setEditRequestsOpen] = useState(true);
+  const [savingEdit, setSavingEdit] = useState(false);
+
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [copiedSlug, setCopiedSlug] = useState("");
@@ -100,6 +113,7 @@ export default function AdminPage() {
     const { data, error: fetchErr } = await supabase
       .from("events")
       .select("*")
+      .order("is_requests_open", { ascending: false })
       .order("created_at", { ascending: false });
 
     if (fetchErr) {
@@ -115,8 +129,21 @@ export default function AdminPage() {
       loadEvents();
     } else {
       setEvents([]);
+      setEditingEventId(null);
+      setShowCreateForm(false);
     }
   }, [session]);
+
+  const sortedEvents = useMemo(() => {
+    return [...events].sort((a, b) => {
+      if (a.is_requests_open !== b.is_requests_open) {
+        return a.is_requests_open ? -1 : 1;
+      }
+      const dateA = new Date(a.created_at || 0).getTime();
+      const dateB = new Date(b.created_at || 0).getTime();
+      return dateB - dateA;
+    });
+  }, [events]);
 
   async function handleLogin(e) {
     e.preventDefault();
@@ -173,22 +200,85 @@ export default function AdminPage() {
       .select()
       .single();
 
+    setCreating(false);
+
     if (insErr) {
       setError("Etkinlik oluşturulamadı. Yetki veya bağlantı ayarını kontrol et.");
-      setCreating(false);
       return;
     }
 
     setTitle("");
     setDescription("");
     setCoverUrl("");
-    setCreating(false);
+    setShowCreateForm(false);
     setNotice("Yeni etkinlik oluşturuldu.");
     if (data) {
       setEvents((prev) => [data, ...prev]);
     } else {
       await loadEvents();
     }
+  }
+
+  function startEditingEvent(ev) {
+    setError("");
+    setNotice("");
+    setEditingEventId(ev.id);
+    setEditTitle(ev.title || "");
+    setEditDescription(ev.description || "");
+    setEditCoverUrl(ev.cover_image_url || "");
+    setEditRequestsOpen(Boolean(ev.is_requests_open));
+  }
+
+  function cancelEditingEvent() {
+    setEditingEventId(null);
+    setEditTitle("");
+    setEditDescription("");
+    setEditCoverUrl("");
+  }
+
+  async function handleSaveEventEdit(e, evId) {
+    e.preventDefault();
+    if (!editTitle.trim()) {
+      setError("Etkinlik adı zorunlu.");
+      return;
+    }
+
+    const safeCoverUrl = normalizeSafeHttpsUrl(editCoverUrl);
+    if (editCoverUrl.trim() && !safeCoverUrl) {
+      setError("Kapak görseli yalnızca geçerli bir https:// bağlantısı olmalıdır.");
+      return;
+    }
+
+    setSavingEdit(true);
+    setError("");
+    setNotice("");
+
+    const updates = {
+      title: editTitle.trim(),
+      description: editDescription.trim() || null,
+      cover_image_url: safeCoverUrl,
+      is_requests_open: editRequestsOpen,
+    };
+
+    const { data, error: updErr } = await supabase
+      .from("events")
+      .update(updates)
+      .eq("id", evId)
+      .select()
+      .single();
+
+    setSavingEdit(false);
+
+    if (updErr) {
+      setError("Etkinlik bilgileri güncellenemedi.");
+      return;
+    }
+
+    setEvents((prev) =>
+      prev.map((item) => (item.id === evId ? (data ? data : { ...item, ...updates }) : item))
+    );
+    setEditingEventId(null);
+    setNotice("Etkinlik bilgileri güncellendi.");
   }
 
   async function handleToggleRequests(ev) {
@@ -222,6 +312,9 @@ export default function AdminPage() {
       return;
     }
 
+    if (editingEventId === evId) {
+      setEditingEventId(null);
+    }
     setEvents((prev) => prev.filter((item) => item.id !== evId));
     setNotice("Etkinlik silindi.");
   }
@@ -355,155 +448,266 @@ export default function AdminPage() {
         </div>
       )}
 
-      <section className="dj-card" style={{ padding: 20, marginBottom: 24 }}>
-        <h2 style={{ margin: "0 0 14px", fontSize: "1.1rem" }}>Yeni Etkinlik Oluştur</h2>
-
-        <form onSubmit={handleCreateEvent} style={{ display: "grid", gap: 12 }}>
-          <div>
-            <label style={{ display: "block", marginBottom: 6, fontSize: "0.85rem", color: "var(--text-secondary)" }}>
-              Etkinlik Adı *
-            </label>
-            <input
-              className="dj-input"
-              type="text"
-              required
-              placeholder="Örn: Atom Yılbaşı 27"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-            />
-          </div>
-
-          <div>
-            <label style={{ display: "block", marginBottom: 6, fontSize: "0.85rem", color: "var(--text-secondary)" }}>
-              Açıklama (isteğe bağlı)
-            </label>
-            <input
-              className="dj-input"
-              type="text"
-              placeholder="Örn: Şarkını seç, oyla ve kabine yön ver"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-            />
-          </div>
-
-          <div>
-            <label style={{ display: "block", marginBottom: 6, fontSize: "0.85rem", color: "var(--text-secondary)" }}>
-              Kapak Görseli URL (https://)
-            </label>
-            <input
-              className="dj-input"
-              type="url"
-              placeholder="https://..."
-              value={coverUrl}
-              onChange={(e) => setCoverUrl(e.target.value)}
-            />
-          </div>
-
-          <button type="submit" className="dj-btn dj-btn-primary" disabled={creating} style={{ padding: "11px 16px" }}>
-            <PlusCircle size={18} />
-            {creating ? "Oluşturuluyor..." : "Etkinliği Oluştur"}
-          </button>
-        </form>
-      </section>
-
-      <section style={{ display: "grid", gap: 14 }}>
+      <section style={{ display: "grid", gap: 14, marginBottom: 24 }}>
         <h2 style={{ margin: 0, fontSize: "1.1rem" }}>Etkinliklerim</h2>
 
         {eventsLoading ? (
           <p style={{ color: "var(--text-secondary)" }}>Etkinlikler yükleniyor...</p>
-        ) : events.length === 0 ? (
+        ) : sortedEvents.length === 0 ? (
           <div className="dj-card" style={{ padding: 20, color: "var(--text-secondary)" }}>
             Henüz etkinlik oluşturulmamış.
           </div>
         ) : (
-          events.map((ev) => {
+          sortedEvents.map((ev) => {
             const shareUrl = `${window.location.origin}/e/${ev.slug}`;
+            const isEditing = editingEventId === ev.id;
 
             return (
-              <div
-                key={ev.id}
-                className="dj-card"
-                style={{
-                  padding: 18,
-                  display: "flex",
-                  flexWrap: "wrap",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 16,
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: 16, flex: 1, minWidth: 240 }}>
-                  <div style={{ background: "#ffffff", padding: 8, borderRadius: 10, flexShrink: 0 }}>
-                    <QRCodeCanvas value={shareUrl} size={76} />
+              <div key={ev.id} className="dj-card" style={{ padding: 18 }}>
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 16,
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 16, flex: 1, minWidth: 240 }}>
+                    <div style={{ background: "#ffffff", padding: 8, borderRadius: 10, flexShrink: 0 }}>
+                      <QRCodeCanvas value={shareUrl} size={76} />
+                    </div>
+
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                        <strong style={{ fontSize: "1.05rem" }}>{ev.title}</strong>
+                        <span
+                          className="font-mono-num"
+                          style={{
+                            fontSize: "0.72rem",
+                            padding: "2px 8px",
+                            borderRadius: 999,
+                            background: ev.is_requests_open
+                              ? "rgba(16,185,129,0.16)"
+                              : "rgba(244,63,94,0.16)",
+                            color: ev.is_requests_open ? "#6ee7b7" : "#fda4af",
+                          }}
+                        >
+                          {ev.is_requests_open ? "İSTEKLER AÇIK" : "İSTEKLER KAPALI"}
+                        </span>
+                      </div>
+                      {ev.description && (
+                        <div style={{ fontSize: "0.86rem", color: "var(--text-secondary)", marginTop: 4 }}>
+                          {ev.description}
+                        </div>
+                      )}
+                      <div className="font-mono-num" style={{ fontSize: "0.82rem", color: "var(--text-secondary)", marginTop: 4 }}>
+                        /e/{ev.slug}
+                      </div>
+                    </div>
                   </div>
 
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                      <strong style={{ fontSize: "1.05rem" }}>{ev.title}</strong>
-                      <span
-                        className="font-mono-num"
-                        style={{
-                          fontSize: "0.72rem",
-                          padding: "2px 8px",
-                          borderRadius: 999,
-                          background: ev.is_requests_open
-                            ? "rgba(16,185,129,0.16)"
-                            : "rgba(244,63,94,0.16)",
-                          color: ev.is_requests_open ? "#6ee7b7" : "#fda4af",
-                        }}
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                    <button
+                      type="button"
+                      className="dj-btn dj-btn-secondary"
+                      style={{ padding: "8px 12px", fontSize: "0.85rem" }}
+                      onClick={() => (isEditing ? cancelEditingEvent() : startEditingEvent(ev))}
+                    >
+                      {isEditing ? <X size={15} /> : <SlidersHorizontal size={15} />}
+                      {isEditing ? "Kapat" : "Yönet"}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="dj-btn dj-btn-secondary"
+                      style={{ padding: "8px 12px", fontSize: "0.85rem" }}
+                      onClick={() => handleCopyLink(ev.slug)}
+                    >
+                      {copiedSlug === ev.slug ? <Check size={15} /> : <Copy size={15} />}
+                      {copiedSlug === ev.slug ? "Kopyalandı" : "Linki Kopyala"}
+                    </button>
+
+                    <Link
+                      to={`/e/${ev.slug}`}
+                      className="dj-btn dj-btn-secondary"
+                      style={{ padding: "8px 12px", fontSize: "0.85rem", textDecoration: "none" }}
+                    >
+                      <ExternalLink size={15} />
+                      Sayfayı Aç
+                    </Link>
+
+                    <button
+                      type="button"
+                      className="dj-btn dj-btn-secondary"
+                      style={{ padding: "8px 12px", fontSize: "0.85rem" }}
+                      onClick={() => handleToggleRequests(ev)}
+                    >
+                      {ev.is_requests_open ? <Lock size={15} /> : <Unlock size={15} />}
+                      {ev.is_requests_open ? "Kapat" : "Aç"}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="dj-btn dj-btn-secondary"
+                      style={{ padding: "8px 12px", fontSize: "0.85rem", color: "#fda4af" }}
+                      onClick={() => handleDeleteEvent(ev.id)}
+                    >
+                      <Trash2 size={15} />
+                      Sil
+                    </button>
+                  </div>
+                </div>
+
+                {isEditing && (
+                  <form
+                    onSubmit={(e) => handleSaveEventEdit(e, ev.id)}
+                    style={{
+                      marginTop: 16,
+                      paddingTop: 16,
+                      borderTop: "1px solid rgba(255,255,255,0.08)",
+                      display: "grid",
+                      gap: 12,
+                    }}
+                  >
+                    <div>
+                      <label style={{ display: "block", marginBottom: 6, fontSize: "0.84rem", color: "var(--text-secondary)" }}>
+                        Etkinlik Adı *
+                      </label>
+                      <input
+                        className="dj-input"
+                        type="text"
+                        required
+                        value={editTitle}
+                        onChange={(e) => setEditTitle(e.target.value)}
+                      />
+                    </div>
+
+                    <div>
+                      <label style={{ display: "block", marginBottom: 6, fontSize: "0.84rem", color: "var(--text-secondary)" }}>
+                        Açıklama
+                      </label>
+                      <input
+                        className="dj-input"
+                        type="text"
+                        value={editDescription}
+                        onChange={(e) => setEditDescription(e.target.value)}
+                      />
+                    </div>
+
+                    <div>
+                      <label style={{ display: "block", marginBottom: 6, fontSize: "0.84rem", color: "var(--text-secondary)" }}>
+                        Kapak Görseli URL (https://)
+                      </label>
+                      <input
+                        className="dj-input"
+                        type="url"
+                        placeholder="https://..."
+                        value={editCoverUrl}
+                        onChange={(e) => setEditCoverUrl(e.target.value)}
+                      />
+                    </div>
+
+                    <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.88rem", cursor: "pointer" }}>
+                      <input
+                        type="checkbox"
+                        checked={editRequestsOpen}
+                        onChange={(e) => setEditRequestsOpen(e.target.checked)}
+                      />
+                      İstek alımı açık olsun
+                    </label>
+
+                    <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+                      <button
+                        type="button"
+                        className="dj-btn dj-btn-secondary"
+                        style={{ padding: "9px 14px" }}
+                        onClick={cancelEditingEvent}
                       >
-                        {ev.is_requests_open ? "İSTEKLER AÇIK" : "İSTEKLER KAPALI"}
-                      </span>
+                        İptal
+                      </button>
+                      <button
+                        type="submit"
+                        className="dj-btn dj-btn-primary"
+                        disabled={savingEdit}
+                        style={{ padding: "9px 16px" }}
+                      >
+                        <Save size={16} />
+                        {savingEdit ? "Kaydediliyor..." : "Değişiklikleri Kaydet"}
+                      </button>
                     </div>
-                    <div className="font-mono-num" style={{ fontSize: "0.82rem", color: "var(--text-secondary)", marginTop: 4 }}>
-                      /e/{ev.slug}
-                    </div>
-                  </div>
-                </div>
-
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                  <button
-                    type="button"
-                    className="dj-btn dj-btn-secondary"
-                    style={{ padding: "8px 12px", fontSize: "0.85rem" }}
-                    onClick={() => handleCopyLink(ev.slug)}
-                  >
-                    {copiedSlug === ev.slug ? <Check size={15} /> : <Copy size={15} />}
-                    {copiedSlug === ev.slug ? "Kopyalandı" : "Linki Kopyala"}
-                  </button>
-
-                  <Link
-                    to={`/e/${ev.slug}`}
-                    className="dj-btn dj-btn-secondary"
-                    style={{ padding: "8px 12px", fontSize: "0.85rem", textDecoration: "none" }}
-                  >
-                    <ExternalLink size={15} />
-                    Sayfayı Aç
-                  </Link>
-
-                  <button
-                    type="button"
-                    className="dj-btn dj-btn-secondary"
-                    style={{ padding: "8px 12px", fontSize: "0.85rem" }}
-                    onClick={() => handleToggleRequests(ev)}
-                  >
-                    {ev.is_requests_open ? <Lock size={15} /> : <Unlock size={15} />}
-                    {ev.is_requests_open ? "Kapat" : "Aç"}
-                  </button>
-
-                  <button
-                    type="button"
-                    className="dj-btn dj-btn-secondary"
-                    style={{ padding: "8px 12px", fontSize: "0.85rem", color: "#fda4af" }}
-                    onClick={() => handleDeleteEvent(ev.id)}
-                  >
-                    <Trash2 size={15} />
-                    Sil
-                  </button>
-                </div>
+                  </form>
+                )}
               </div>
             );
           })
+        )}
+      </section>
+
+      <section style={{ display: "grid", gap: 12 }}>
+        <div style={{ display: "flex", justifyContent: "flex-start" }}>
+          <button
+            type="button"
+            className="dj-btn dj-btn-primary"
+            onClick={() => setShowCreateForm((prev) => !prev)}
+            style={{ padding: "11px 18px" }}
+          >
+            {showCreateForm ? <X size={18} /> : <PlusCircle size={18} />}
+            {showCreateForm ? "Yeni Etkinlik Formunu Kapat" : "Yeni Etkinlik Ekle"}
+          </button>
+        </div>
+
+        {showCreateForm && (
+          <div className="dj-card" style={{ padding: 20 }}>
+            <h2 style={{ margin: "0 0 14px", fontSize: "1.1rem" }}>Yeni Etkinlik Oluştur</h2>
+
+            <form onSubmit={handleCreateEvent} style={{ display: "grid", gap: 12 }}>
+              <div>
+                <label style={{ display: "block", marginBottom: 6, fontSize: "0.85rem", color: "var(--text-secondary)" }}>
+                  Etkinlik Adı *
+                </label>
+                <input
+                  className="dj-input"
+                  type="text"
+                  required
+                  placeholder="Örn: Atom Yılbaşı 27"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: "block", marginBottom: 6, fontSize: "0.85rem", color: "var(--text-secondary)" }}>
+                  Açıklama (isteğe bağlı)
+                </label>
+                <input
+                  className="dj-input"
+                  type="text"
+                  placeholder="Örn: Şarkını seç, oyla ve kabine yön ver"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: "block", marginBottom: 6, fontSize: "0.85rem", color: "var(--text-secondary)" }}>
+                  Kapak Görseli URL (https://)
+                </label>
+                <input
+                  className="dj-input"
+                  type="url"
+                  placeholder="https://..."
+                  value={coverUrl}
+                  onChange={(e) => setCoverUrl(e.target.value)}
+                />
+              </div>
+
+              <button type="submit" className="dj-btn dj-btn-primary" disabled={creating} style={{ padding: "11px 16px" }}>
+                <PlusCircle size={18} />
+                {creating ? "Oluşturuluyor..." : "Etkinliği Oluştur"}
+              </button>
+            </form>
+          </div>
         )}
       </section>
     </div>
