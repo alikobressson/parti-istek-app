@@ -44,6 +44,17 @@ function slugifyTitle(title) {
   return `${base || "parti"}-${suffix}`;
 }
 
+function normalizeSafeHttpsUrl(rawUrl) {
+  const trimmed = (rawUrl || "").trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function AdminPage() {
   const [session, setSession] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -92,7 +103,7 @@ export default function AdminPage() {
       .order("created_at", { ascending: false });
 
     if (fetchErr) {
-      setError("Etkinlikler yüklenemedi: " + fetchErr.message);
+      setError("Etkinlikler yüklenemedi.");
     } else {
       setEvents(data || []);
     }
@@ -138,6 +149,12 @@ export default function AdminPage() {
       return;
     }
 
+    const safeCoverUrl = normalizeSafeHttpsUrl(coverUrl);
+    if (coverUrl.trim() && !safeCoverUrl) {
+      setError("Kapak görseli yalnızca geçerli bir https:// bağlantısı olmalıdır.");
+      return;
+    }
+
     setCreating(true);
     setError("");
     setNotice("");
@@ -149,7 +166,7 @@ export default function AdminPage() {
       .insert({
         title: title.trim(),
         description: description.trim() || null,
-        cover_image_url: coverUrl.trim() || null,
+        cover_image_url: safeCoverUrl,
         slug,
         is_requests_open: true,
       })
@@ -157,7 +174,7 @@ export default function AdminPage() {
       .single();
 
     if (insErr) {
-      setError("Etkinlik oluşturulamadı: " + insErr.message);
+      setError("Etkinlik oluşturulamadı. Yetki veya bağlantı ayarını kontrol et.");
       setCreating(false);
       return;
     }
@@ -185,7 +202,7 @@ export default function AdminPage() {
       .eq("id", ev.id);
 
     if (updErr) {
-      setError("Durum güncellenemedi: " + updErr.message);
+      setError("İstek durumu güncellenemedi.");
       return;
     }
 
@@ -201,7 +218,7 @@ export default function AdminPage() {
     const { error: delErr } = await supabase.from("events").delete().eq("id", evId);
 
     if (delErr) {
-      setError("Etkinlik silinemedi: " + delErr.message);
+      setError("Etkinlik silinemedi.");
       return;
     }
 
@@ -371,7 +388,7 @@ export default function AdminPage() {
 
           <div>
             <label style={{ display: "block", marginBottom: 6, fontSize: "0.85rem", color: "var(--text-secondary)" }}>
-              Kapak Görseli URL (isteğe bağlı)
+              Kapak Görseli URL (https://)
             </label>
             <input
               className="dj-input"

@@ -1,18 +1,27 @@
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import AdminPage from "./pages/AdminPage";
-import EventManagePage from "./pages/EventManagePage";
-import EventRequestsPage from "./pages/EventRequestsPage";
+import { lazy, Suspense } from "react";
+import { BrowserRouter, Route, Routes } from "react-router-dom";
+
+const AdminPage = lazy(() => import("./pages/AdminPage"));
+const EventRequestsPage = lazy(() => import("./pages/EventRequestsPage"));
+
+function PageFallback() {
+  return (
+    <div className="page-shell">
+      <p style={{ color: "var(--text-secondary)" }}>Yükleniyor...</p>
+    </div>
+  );
+}
 
 export default function App() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<Navigate to="/admin" replace />} />
-        <Route path="/admin" element={<AdminPage />} />
-        <Route path="/admin/events/:eventId" element={<EventManagePage />} />
-        <Route path="/e/:slug" element={<EventRequestsPage />} />
-        <Route path="*" element={<Navigate to="/admin" replace />} />
-      </Routes>
+      <Suspense fallback={<PageFallback />}>
+        <Routes>
+          <Route path="/admin" element={<AdminPage />} />
+          <Route path="/e/:slug" element={<EventRequestsPage />} />
+          <Route path="*" element={<EventRequestsPage />} />
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }
