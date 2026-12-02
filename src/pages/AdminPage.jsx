@@ -11,11 +11,17 @@ import {
   Lock,
   Unlock,
   Trash2,
-  SlidersHorizontal,
+  Pencil,
   X,
   Save,
+  Upload,
+  ListMusic,
+  Image as ImageIcon,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
+
+const COVER_BUCKET = "event-covers";
+const PLAYLIST_PREFS_KEY = "parti_istek_spotify_playlists_v1";
 
 function slugifyTitle(title) {
   const trMap = {
@@ -47,15 +53,60 @@ function slugifyTitle(title) {
   return `${base || "parti"}-${suffix}`;
 }
 
-function normalizeSafeHttpsUrl(rawUrl) {
-  const trimmed = (rawUrl || "").trim();
-  if (!trimmed) return null;
+function getDefaultPlaylistName(eventTitle) {
+  const cleanTitle = (eventTitle || "Etkinlik").trim();
+  return `${cleanTitle} — İstekler`;
+}
+
+function readPlaylistPrefs() {
   try {
-    const parsed = new URL(trimmed);
-    return parsed.protocol === "https:" ? parsed.toString() : null;
+    const raw = window.localStorage.getItem(PLAYLIST_PREFS_KEY);
+    return raw ? JSON.parse(raw) : {};
   } catch {
-    return null;
+    return {};
   }
+}
+
+function savePlaylistPref(eventId, playlistName) {
+  try {
+    const current = readPlaylistPrefs();
+    current[eventId] = playlistName;
+    window.localStorage.setItem(PLAYLIST_PREFS_KEY, JSON.stringify(current));
+  } catch {
+    // Depolama erişimi kısıtlıysa sessiz geç
+  }
+}
+
+async function uploadCoverFile(file, slug) {
+  if (!file) return null;
+
+  if (!file.type.startsWith("image/")) {
+    throw new Error("Lütfen geçerli bir görsel dosyası seç.");
+  }
+
+  const maxBytes = 5 * 1024 * 1024; // 5 MB
+  if (file.size > maxBytes) {
+    throw new Error("Görsel boyutu en fazla 5 MB olabilir.");
+  }
+
+  const extFromName = file.name.split(".").pop()?.toLowerCase() || "jpg";
+  const safeExt = extFromName.replace(/[^a-z0-9]/g, "") || "jpg";
+  const filePath = `${slug}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${safeExt}`;
+
+  const { error: uploadErr } = await supabase.storage
+    .from(COVER_BUCKET)
+    .upload(filePath, file, {
+      cacheControl: "3600",
+      upsert: false,
+      contentType: file.type,
+    });
+
+  if (uploadErr) {
+    throw new Error("Görsel yüklenemedi. Supabase 'event-covers' bucket ve izinlerini kontrol et.");
+  }
+
+  const { data: pubData } = supabase.storage.from(COVER_BUCKET).getPublicUrl(filePath);
+  return pubData?.publicUrl || null;
 }
 
 export default function AdminPage() {
@@ -69,18 +120,27 @@ export default function AdminPage() {
   const [events, setEvents] = useState([]);
   const [eventsLoading, setEventsLoading] = useState(false);
 
+  // Alt kısımda açılan yeni etkinlik formu
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [coverUrl, setCoverUrl] = useState("");
+  const [coverFile, setCoverFile] = useState(null);
+  const [coverPreviewUrl, setCoverPreviewUrl] = useState("");
   const [creating, setCreating] = useState(false);
 
+  // "Adı Değiştir" / Etkinlik düzenleme durumu
   const [editingEventId, setEditingEventId] = useState(null);
   const [editTitle, setEditTitle] = useState("");
   const [editDescription, setEditDescription] = useState("");
-  const [editCoverUrl, setEditCoverUrl] = useState("");
+  const [editExistingCoverUrl, setEditExistingCoverUrl] = useState("");
+  const [editNewCoverFile, setEditNewCoverFile] = useState(null);
+  const [editNewCoverPreview, setEditNewCoverPreview] = useState("");
   const [editRequestsOpen, setEditRequestsOpen] = useState(true);
   const [savingEdit, setSavingEdit] = useState(false);
+
+  // Spotify playlist adları ve manuel aktarım durumu
+  const [playlistNames, setPlaylistNames] = useState({});
+  const [exportingEventId, setExportingEventId] = useState(null);
 
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -107,6 +167,26 @@ export default function AdminPage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!coverFile) {
+      setCoverPreviewUrl("");
+      return;
+    }
+    const objectUrl = URL.createObjectURL(coverFile);
+    setCoverPreviewUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [coverFile]);
+
+  useEffect(() => {
+    if (!editNewCoverFile) {
+      setEditNewCoverPreview("");
+      return;
+    }
+    const objectUrl = URL.createObjectURL(editNewCoverFile);
+    setEditNewCoverPreview(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [editNewCoverFile]);
+
   async function loadEvents() {
     setEventsLoading(true);
     setError("");
@@ -119,7 +199,15 @@ export default function AdminPage() {
     if (fetchErr) {
       setError("Etkinlikler yüklenemedi.");
     } else {
-      setEvents(data || []);
+      const rows = data || [];
+      setEvents(rows);
+
+      const savedPrefs = readPlaylistPrefs();
+      const nextNames = {};
+      for (const ev of rows) {
+        nextNames[ev.id] = savedPrefs[ev.id] || getDefaultPlaylistName(ev.title);
+      }
+      setPlaylistNames(nextNames);
     }
     setEventsLoading(false);
   }
@@ -169,16 +257,15 @@ export default function AdminPage() {
     await supabase.auth.signOut();
   }
 
+  function handleCreateFileChange(e) {
+    const file = e.target.files?.[0] || null;
+    setCoverFile(file);
+  }
+
   async function handleCreateEvent(e) {
     e.preventDefault();
     if (!title.trim()) {
       setError("Etkinlik adı zorunlu.");
-      return;
-    }
-
-    const safeCoverUrl = normalizeSafeHttpsUrl(coverUrl);
-    if (coverUrl.trim() && !safeCoverUrl) {
-      setError("Kapak görseli yalnızca geçerli bir https:// bağlantısı olmalıdır.");
       return;
     }
 
@@ -188,34 +275,49 @@ export default function AdminPage() {
 
     const slug = slugifyTitle(title.trim());
 
-    const { data, error: insErr } = await supabase
-      .from("events")
-      .insert({
-        title: title.trim(),
-        description: description.trim() || null,
-        cover_image_url: safeCoverUrl,
-        slug,
-        is_requests_open: true,
-      })
-      .select()
-      .single();
+    try {
+      let uploadedCoverUrl = null;
+      if (coverFile) {
+        uploadedCoverUrl = await uploadCoverFile(coverFile, slug);
+      }
 
-    setCreating(false);
+      const { data, error: insErr } = await supabase
+        .from("events")
+        .insert({
+          title: title.trim(),
+          description: description.trim() || null,
+          cover_image_url: uploadedCoverUrl,
+          slug,
+          is_requests_open: true,
+        })
+        .select()
+        .single();
 
-    if (insErr) {
-      setError("Etkinlik oluşturulamadı. Yetki veya bağlantı ayarını kontrol et.");
-      return;
-    }
+      setCreating(false);
 
-    setTitle("");
-    setDescription("");
-    setCoverUrl("");
-    setShowCreateForm(false);
-    setNotice("Yeni etkinlik oluşturuldu.");
-    if (data) {
-      setEvents((prev) => [data, ...prev]);
-    } else {
-      await loadEvents();
+      if (insErr) {
+        setError("Etkinlik oluşturulamadı. Yetki veya bağlantı ayarını kontrol et.");
+        return;
+      }
+
+      setTitle("");
+      setDescription("");
+      setCoverFile(null);
+      setShowCreateForm(false);
+      setNotice("Yeni etkinlik oluşturuldu.");
+
+      if (data) {
+        setEvents((prev) => [data, ...prev]);
+        setPlaylistNames((prev) => ({
+          ...prev,
+          [data.id]: getDefaultPlaylistName(data.title),
+        }));
+      } else {
+        await loadEvents();
+      }
+    } catch (uploadErr) {
+      setCreating(false);
+      setError(uploadErr.message || "Görsel yüklenirken hata oluştu.");
     }
   }
 
@@ -225,7 +327,8 @@ export default function AdminPage() {
     setEditingEventId(ev.id);
     setEditTitle(ev.title || "");
     setEditDescription(ev.description || "");
-    setEditCoverUrl(ev.cover_image_url || "");
+    setEditExistingCoverUrl(ev.cover_image_url || "");
+    setEditNewCoverFile(null);
     setEditRequestsOpen(Boolean(ev.is_requests_open));
   }
 
@@ -233,19 +336,19 @@ export default function AdminPage() {
     setEditingEventId(null);
     setEditTitle("");
     setEditDescription("");
-    setEditCoverUrl("");
+    setEditExistingCoverUrl("");
+    setEditNewCoverFile(null);
   }
 
-  async function handleSaveEventEdit(e, evId) {
+  function handleEditFileChange(e) {
+    const file = e.target.files?.[0] || null;
+    setEditNewCoverFile(file);
+  }
+
+  async function handleSaveEventEdit(e, ev) {
     e.preventDefault();
     if (!editTitle.trim()) {
       setError("Etkinlik adı zorunlu.");
-      return;
-    }
-
-    const safeCoverUrl = normalizeSafeHttpsUrl(editCoverUrl);
-    if (editCoverUrl.trim() && !safeCoverUrl) {
-      setError("Kapak görseli yalnızca geçerli bir https:// bağlantısı olmalıdır.");
       return;
     }
 
@@ -253,32 +356,50 @@ export default function AdminPage() {
     setError("");
     setNotice("");
 
-    const updates = {
-      title: editTitle.trim(),
-      description: editDescription.trim() || null,
-      cover_image_url: safeCoverUrl,
-      is_requests_open: editRequestsOpen,
-    };
+    try {
+      let finalCoverUrl = editExistingCoverUrl.trim() || null;
+      if (editNewCoverFile) {
+        finalCoverUrl = await uploadCoverFile(editNewCoverFile, ev.slug);
+      }
 
-    const { data, error: updErr } = await supabase
-      .from("events")
-      .update(updates)
-      .eq("id", evId)
-      .select()
-      .single();
+      const updates = {
+        title: editTitle.trim(),
+        description: editDescription.trim() || null,
+        cover_image_url: finalCoverUrl,
+        is_requests_open: editRequestsOpen,
+      };
 
-    setSavingEdit(false);
+      const { data, error: updErr } = await supabase
+        .from("events")
+        .update(updates)
+        .eq("id", ev.id)
+        .select()
+        .single();
 
-    if (updErr) {
-      setError("Etkinlik bilgileri güncellenemedi.");
-      return;
+      setSavingEdit(false);
+
+      if (updErr) {
+        setError("Etkinlik bilgileri güncellenemedi.");
+        return;
+      }
+
+      const updatedRow = data ? data : { ...ev, ...updates };
+      setEvents((prev) => prev.map((item) => (item.id === ev.id ? updatedRow : item)));
+      setPlaylistNames((prev) => {
+        const currentCustom = readPlaylistPrefs()[ev.id];
+        if (currentCustom) return prev;
+        return {
+          ...prev,
+          [ev.id]: getDefaultPlaylistName(updatedRow.title),
+        };
+      });
+      setEditingEventId(null);
+      setEditNewCoverFile(null);
+      setNotice("Etkinlik bilgileri ve görseli güncellendi.");
+    } catch (err) {
+      setSavingEdit(false);
+      setError(err.message || "Güncelleme sırasında hata oluştu.");
     }
-
-    setEvents((prev) =>
-      prev.map((item) => (item.id === evId ? (data ? data : { ...item, ...updates }) : item))
-    );
-    setEditingEventId(null);
-    setNotice("Etkinlik bilgileri güncellendi.");
   }
 
   async function handleToggleRequests(ev) {
@@ -324,6 +445,72 @@ export default function AdminPage() {
     navigator.clipboard?.writeText(url);
     setCopiedSlug(slug);
     setTimeout(() => setCopiedSlug(""), 1800);
+  }
+
+  function handlePlaylistNameChange(ev, value) {
+    setPlaylistNames((prev) => ({
+      ...prev,
+      [ev.id]: value,
+    }));
+    savePlaylistPref(ev.id, value.trim() || getDefaultPlaylistName(ev.title));
+  }
+
+  async function handleExportToSpotify(ev) {
+    setError("");
+    setNotice("");
+    setExportingEventId(ev.id);
+
+    const targetPlaylistName =
+      (playlistNames[ev.id] || "").trim() || getDefaultPlaylistName(ev.title);
+
+    try {
+      const { data: reqRows, error: reqErr } = await supabase
+        .from("song_requests")
+        .select("id, track_name, artist_name, spotify_track_id, score")
+        .eq("event_id", ev.id)
+        .order("score", { ascending: false })
+        .order("created_at", { ascending: true });
+
+      if (reqErr) {
+        throw new Error("Etkinliğe ait istekler okunamadı.");
+      }
+
+      if (!reqRows || reqRows.length === 0) {
+        setExportingEventId(null);
+        setError("Bu etkinlikte Spotify'a aktarılacak şarkı isteği bulunmuyor.");
+        return;
+      }
+
+      const { data, error: fnErr } = await supabase.functions.invoke("spotify-export", {
+        body: {
+          eventId: ev.id,
+          eventTitle: ev.title,
+          playlistName: targetPlaylistName,
+          tracks: reqRows,
+        },
+      });
+
+      setExportingEventId(null);
+
+      if (fnErr) {
+        setError(
+          "Spotify aktarım Edge Function ('spotify-export') henüz aktif değil veya yapılandırılmamış. " +
+            "Supabase'de 'spotify-export' fonksiyonunu ve Spotify token secret'larını tanımladıktan sonra tekrar dene."
+        );
+        return;
+      }
+
+      const addedCount = data?.addedCount ?? reqRows.length;
+      const playlistUrl = data?.playlistUrl;
+      setNotice(
+        playlistUrl
+          ? `"${targetPlaylistName}" listesine ${addedCount} şarkı aktarıldı: ${playlistUrl}`
+          : `"${targetPlaylistName}" listesine ${addedCount} şarkı aktarıldı.`
+      );
+    } catch (err) {
+      setExportingEventId(null);
+      setError(err.message || "Spotify aktarımında hata oluştu.");
+    }
   }
 
   if (authLoading) {
@@ -448,6 +635,7 @@ export default function AdminPage() {
         </div>
       )}
 
+      {/* 1. Etkinlik Listesi (Açık olanlar üstte) */}
       <section style={{ display: "grid", gap: 14, marginBottom: 24 }}>
         <h2 style={{ margin: 0, fontSize: "1.1rem" }}>Etkinliklerim</h2>
 
@@ -455,12 +643,14 @@ export default function AdminPage() {
           <p style={{ color: "var(--text-secondary)" }}>Etkinlikler yükleniyor...</p>
         ) : sortedEvents.length === 0 ? (
           <div className="dj-card" style={{ padding: 20, color: "var(--text-secondary)" }}>
-            Henüz etkinlik oluşturulmamış.
+            Henüz etkinlik oluşturulmamış. Aşağıdaki butondan yeni etkinlik ekleyebilirsin.
           </div>
         ) : (
           sortedEvents.map((ev) => {
             const shareUrl = `${window.location.origin}/e/${ev.slug}`;
             const isEditing = editingEventId === ev.id;
+            const currentPlaylistName =
+              playlistNames[ev.id] ?? getDefaultPlaylistName(ev.title);
 
             return (
               <div key={ev.id} className="dj-card" style={{ padding: 18 }}>
@@ -473,10 +663,41 @@ export default function AdminPage() {
                     gap: 16,
                   }}
                 >
-                  <div style={{ display: "flex", alignItems: "center", gap: 16, flex: 1, minWidth: 240 }}>
-                    <div style={{ background: "#ffffff", padding: 8, borderRadius: 10, flexShrink: 0 }}>
-                      <QRCodeCanvas value={shareUrl} size={76} />
+                  <div style={{ display: "flex", alignItems: "center", gap: 14, flex: 1, minWidth: 250 }}>
+                    <div style={{ background: "#ffffff", padding: 7, borderRadius: 10, flexShrink: 0 }}>
+                      <QRCodeCanvas value={shareUrl} size={74} />
                     </div>
+
+                    {ev.cover_image_url ? (
+                      <img
+                        src={ev.cover_image_url}
+                        alt={ev.title}
+                        style={{
+                          width: 74,
+                          height: 74,
+                          borderRadius: 10,
+                          objectFit: "cover",
+                          flexShrink: 0,
+                          border: "1px solid rgba(255,255,255,0.1)",
+                        }}
+                      />
+                    ) : (
+                      <div
+                        style={{
+                          width: 74,
+                          height: 74,
+                          borderRadius: 10,
+                          background: "rgba(255,255,255,0.04)",
+                          border: "1px solid rgba(255,255,255,0.08)",
+                          display: "grid",
+                          placeItems: "center",
+                          flexShrink: 0,
+                          color: "var(--text-secondary)",
+                        }}
+                      >
+                        <ImageIcon size={22} />
+                      </div>
+                    )}
 
                     <div style={{ minWidth: 0 }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -514,8 +735,8 @@ export default function AdminPage() {
                       style={{ padding: "8px 12px", fontSize: "0.85rem" }}
                       onClick={() => (isEditing ? cancelEditingEvent() : startEditingEvent(ev))}
                     >
-                      {isEditing ? <X size={15} /> : <SlidersHorizontal size={15} />}
-                      {isEditing ? "Kapat" : "Yönet"}
+                      {isEditing ? <X size={15} /> : <Pencil size={15} />}
+                      {isEditing ? "Kapat" : "Adı Değiştir"}
                     </button>
 
                     <button
@@ -559,9 +780,46 @@ export default function AdminPage() {
                   </div>
                 </div>
 
+                {/* Manuel Spotify Playlist Aktarma Barı */}
+                <div
+                  style={{
+                    marginTop: 14,
+                    paddingTop: 12,
+                    borderTop: "1px solid rgba(255,255,255,0.07)",
+                    display: "flex",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    gap: 8,
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, color: "var(--text-secondary)", fontSize: "0.82rem" }}>
+                    <ListMusic size={15} color="#1db954" />
+                    <span>Spotify Playlist:</span>
+                  </div>
+                  <input
+                    className="dj-input"
+                    type="text"
+                    value={currentPlaylistName}
+                    onChange={(e) => handlePlaylistNameChange(ev, e.target.value)}
+                    placeholder={getDefaultPlaylistName(ev.title)}
+                    style={{ flex: 1, minWidth: 200, padding: "7px 10px", fontSize: "0.84rem" }}
+                  />
+                  <button
+                    type="button"
+                    className="dj-btn dj-btn-secondary"
+                    disabled={exportingEventId === ev.id}
+                    onClick={() => handleExportToSpotify(ev)}
+                    style={{ padding: "7px 12px", fontSize: "0.84rem" }}
+                  >
+                    <ListMusic size={15} />
+                    {exportingEventId === ev.id ? "Aktarılıyor..." : "Spotify'a Aktar"}
+                  </button>
+                </div>
+
+                {/* "Adı Değiştir" / Etkinlik & Görsel Düzenleme Formu */}
                 {isEditing && (
                   <form
-                    onSubmit={(e) => handleSaveEventEdit(e, ev.id)}
+                    onSubmit={(e) => handleSaveEventEdit(e, ev)}
                     style={{
                       marginTop: 16,
                       paddingTop: 16,
@@ -595,17 +853,57 @@ export default function AdminPage() {
                       />
                     </div>
 
-                    <div>
-                      <label style={{ display: "block", marginBottom: 6, fontSize: "0.84rem", color: "var(--text-secondary)" }}>
-                        Kapak Görseli URL (https://)
+                    <div style={{ display: "grid", gap: 10 }}>
+                      <label style={{ display: "block", fontSize: "0.84rem", color: "var(--text-secondary)" }}>
+                        Kapak Görseli (Bilgisayardan Yükle)
                       </label>
-                      <input
-                        className="dj-input"
-                        type="url"
-                        placeholder="https://..."
-                        value={editCoverUrl}
-                        onChange={(e) => setEditCoverUrl(e.target.value)}
-                      />
+
+                      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 14 }}>
+                        {editNewCoverPreview ? (
+                          <img
+                            src={editNewCoverPreview}
+                            alt="Yeni seçilen görsel"
+                            style={{ width: 72, height: 72, borderRadius: 10, objectFit: "cover" }}
+                          />
+                        ) : editExistingCoverUrl ? (
+                          <img
+                            src={editExistingCoverUrl}
+                            alt="Mevcut görsel"
+                            style={{ width: 72, height: 72, borderRadius: 10, objectFit: "cover" }}
+                          />
+                        ) : (
+                          <div
+                            style={{
+                              width: 72,
+                              height: 72,
+                              borderRadius: 10,
+                              background: "rgba(255,255,255,0.04)",
+                              display: "grid",
+                              placeItems: "center",
+                              color: "var(--text-secondary)",
+                              fontSize: "0.75rem",
+                            }}
+                          >
+                            Görsel Yok
+                          </div>
+                        )}
+
+                        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={handleEditFileChange}
+                            style={{ fontSize: "0.84rem", color: "var(--text-secondary)" }}
+                          />
+                          <span style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>
+                            {editNewCoverPreview
+                              ? "Yeni görsel seçildi; kaydedince yüklenecek."
+                              : editExistingCoverUrl
+                              ? "Mevcut kapak görseli gösteriliyor. Değiştirmek için dosya seç."
+                              : "Bilgisayardan yeni bir görsel seçebilirsin (maks. 5 MB)."}
+                          </span>
+                        </div>
+                      </div>
                     </div>
 
                     <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.88rem", cursor: "pointer" }}>
@@ -644,6 +942,7 @@ export default function AdminPage() {
         )}
       </section>
 
+      {/* 2. Sayfanın Altında Butonla Açılan Yeni Etkinlik Formu */}
       <section style={{ display: "grid", gap: 12 }}>
         <div style={{ display: "flex", justifyContent: "flex-start" }}>
           <button
@@ -691,19 +990,27 @@ export default function AdminPage() {
 
               <div>
                 <label style={{ display: "block", marginBottom: 6, fontSize: "0.85rem", color: "var(--text-secondary)" }}>
-                  Kapak Görseli URL (https://)
+                  Kapak Görseli (Bilgisayardan Seç - maks. 5 MB)
                 </label>
-                <input
-                  className="dj-input"
-                  type="url"
-                  placeholder="https://..."
-                  value={coverUrl}
-                  onChange={(e) => setCoverUrl(e.target.value)}
-                />
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
+                  {coverPreviewUrl && (
+                    <img
+                      src={coverPreviewUrl}
+                      alt="Önizleme"
+                      style={{ width: 64, height: 64, borderRadius: 10, objectFit: "cover" }}
+                    />
+                  )}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleCreateFileChange}
+                    style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}
+                  />
+                </div>
               </div>
 
               <button type="submit" className="dj-btn dj-btn-primary" disabled={creating} style={{ padding: "11px 16px" }}>
-                <PlusCircle size={18} />
+                <Upload size={18} />
                 {creating ? "Oluşturuluyor..." : "Etkinliği Oluştur"}
               </button>
             </form>
