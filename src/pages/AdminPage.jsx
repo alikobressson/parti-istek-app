@@ -1,337 +1,492 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { QRCodeSVG } from "qrcode.react";
-import { Disc3, Plus, Settings, Trash2, ExternalLink, Music } from "lucide-react";
+import { Link } from "react-router-dom";
+import { QRCodeCanvas } from "qrcode.react";
+import {
+  Disc3,
+  PlusCircle,
+  LogOut,
+  ExternalLink,
+  Copy,
+  Check,
+  Lock,
+  Unlock,
+  Trash2,
+} from "lucide-react";
 import { supabase } from "../lib/supabase";
-import { createEventSlug, getEventRequestUrl } from "../lib/slug";
+
+function slugifyTitle(title) {
+  const trMap = {
+    ç: "c",
+    ğ: "g",
+    ı: "i",
+    i: "i",
+    ö: "o",
+    ş: "s",
+    ü: "u",
+    Ç: "c",
+    Ğ: "g",
+    İ: "i",
+    I: "i",
+    Ö: "o",
+    Ş: "s",
+    Ü: "u",
+  };
+
+  const base = title
+    .split("")
+    .map((ch) => trMap[ch] ?? ch)
+    .join("")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+  const suffix = Math.random().toString(36).slice(2, 6);
+  return `${base || "parti"}-${suffix}`;
+}
 
 export default function AdminPage() {
-  const navigate = useNavigate();
-  const [events, setEvents] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [creating, setCreating] = useState(false);
-  const [error, setError] = useState("");
+  const [session, setSession] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [authSubmitting, setAuthSubmitting] = useState(false);
+  const [authError, setAuthError] = useState("");
 
+  const [events, setEvents] = useState([]);
+  const [eventsLoading, setEventsLoading] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [isRequestsOpen, setIsRequestsOpen] = useState(true);
-  const [syncSpotify, setSyncSpotify] = useState(false);
+  const [coverUrl, setCoverUrl] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [copiedSlug, setCopiedSlug] = useState("");
+
+  useEffect(() => {
+    let active = true;
+
+    supabase.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      setSession(data.session ?? null);
+      setAuthLoading(false);
+    });
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      if (!active) return;
+      setSession(nextSession ?? null);
+      setAuthLoading(false);
+    });
+
+    return () => {
+      active = false;
+      authListener.subscription.unsubscribe();
+    };
+  }, []);
 
   async function loadEvents() {
-    setLoading(true);
+    setEventsLoading(true);
     setError("");
-    const { data, error: dbError } = await supabase
+    const { data, error: fetchErr } = await supabase
       .from("events")
       .select("*")
       .order("created_at", { ascending: false });
 
-    if (dbError) {
-      setError("Etkinlikler yüklenemedi: " + dbError.message);
+    if (fetchErr) {
+      setError("Etkinlikler yüklenemedi: " + fetchErr.message);
     } else {
       setEvents(data || []);
     }
-    setLoading(false);
+    setEventsLoading(false);
   }
 
   useEffect(() => {
-    loadEvents();
-  }, []);
+    if (session) {
+      loadEvents();
+    } else {
+      setEvents([]);
+    }
+  }, [session]);
+
+  async function handleLogin(e) {
+    e.preventDefault();
+    setAuthError("");
+    setAuthSubmitting(true);
+
+    const { error: signInErr } = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password,
+    });
+
+    if (signInErr) {
+      setAuthError("Giriş başarısız. E-posta veya şifreyi kontrol et.");
+    } else {
+      setPassword("");
+    }
+    setAuthSubmitting(false);
+  }
+
+  async function handleLogout() {
+    setError("");
+    setNotice("");
+    await supabase.auth.signOut();
+  }
 
   async function handleCreateEvent(e) {
     e.preventDefault();
     if (!title.trim()) {
-      setError("Lütfen bir etkinlik adı gir.");
+      setError("Etkinlik adı zorunlu.");
       return;
     }
 
     setCreating(true);
     setError("");
+    setNotice("");
 
-    const slug = createEventSlug(title);
-    const { data, error: insertError } = await supabase
+    const slug = slugifyTitle(title.trim());
+
+    const { data, error: insErr } = await supabase
       .from("events")
       .insert({
         title: title.trim(),
-        slug,
         description: description.trim() || null,
-        is_requests_open: isRequestsOpen,
-        sync_to_spotify_playlist: syncSpotify,
+        cover_image_url: coverUrl.trim() || null,
+        slug,
+        is_requests_open: true,
       })
       .select()
       .single();
 
-    setCreating(false);
-
-    if (insertError) {
-      setError("Etkinlik oluşturulamadı: " + insertError.message);
+    if (insErr) {
+      setError("Etkinlik oluşturulamadı: " + insErr.message);
+      setCreating(false);
       return;
     }
 
     setTitle("");
     setDescription("");
-    setIsRequestsOpen(true);
-    setSyncSpotify(false);
-    setEvents((prev) => [data, ...prev]);
+    setCoverUrl("");
+    setCreating(false);
+    setNotice("Yeni etkinlik oluşturuldu.");
+    if (data) {
+      setEvents((prev) => [data, ...prev]);
+    } else {
+      await loadEvents();
+    }
   }
 
-  async function handleDeleteEvent(eventId) {
-    const confirmed = window.confirm("Bu etkinliği ve bağlı tüm istekleri silmek istediğine emin misin?");
-    if (!confirmed) return;
+  async function handleToggleRequests(ev) {
+    setError("");
+    setNotice("");
+    const nextState = !ev.is_requests_open;
 
-    const { error: delError } = await supabase.from("events").delete().eq("id", eventId);
-    if (delError) {
-      setError("Silme işlemi başarısız: " + delError.message);
+    const { error: updErr } = await supabase
+      .from("events")
+      .update({ is_requests_open: nextState })
+      .eq("id", ev.id);
+
+    if (updErr) {
+      setError("Durum güncellenemedi: " + updErr.message);
       return;
     }
-    setEvents((prev) => prev.filter((item) => item.id !== eventId));
+
+    setEvents((prev) =>
+      prev.map((item) => (item.id === ev.id ? { ...item, is_requests_open: nextState } : item))
+    );
+  }
+
+  async function handleDeleteEvent(evId) {
+    setError("");
+    setNotice("");
+
+    const { error: delErr } = await supabase.from("events").delete().eq("id", evId);
+
+    if (delErr) {
+      setError("Etkinlik silinemedi: " + delErr.message);
+      return;
+    }
+
+    setEvents((prev) => prev.filter((item) => item.id !== evId));
+    setNotice("Etkinlik silindi.");
+  }
+
+  function handleCopyLink(slug) {
+    const url = `${window.location.origin}/e/${slug}`;
+    navigator.clipboard?.writeText(url);
+    setCopiedSlug(slug);
+    setTimeout(() => setCopiedSlug(""), 1800);
+  }
+
+  if (authLoading) {
+    return (
+      <div className="page-shell">
+        <p style={{ color: "var(--text-secondary)" }}>Oturum kontrol ediliyor...</p>
+      </div>
+    );
+  }
+
+  if (!session) {
+    return (
+      <div className="page-shell" style={{ maxWidth: 440 }}>
+        <section className="dj-card" style={{ padding: 24 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
+            <Disc3 size={24} color="#c084fc" />
+            <h1 style={{ margin: 0, fontSize: "1.35rem" }}>DJ / Admin Girişi</h1>
+          </div>
+          <p style={{ margin: "0 0 18px", color: "var(--text-secondary)", fontSize: "0.9rem" }}>
+            Etkinlik oluşturmak ve istek listesini yönetmek için yetkili hesabınla giriş yap.
+          </p>
+
+          {authError && (
+            <div
+              style={{
+                padding: 11,
+                borderRadius: 10,
+                marginBottom: 14,
+                background: "rgba(244,63,94,0.14)",
+                border: "1px solid rgba(244,63,94,0.4)",
+                color: "#fda4af",
+                fontSize: "0.88rem",
+              }}
+            >
+              {authError}
+            </div>
+          )}
+
+          <form onSubmit={handleLogin} style={{ display: "grid", gap: 12 }}>
+            <div>
+              <label style={{ display: "block", marginBottom: 6, fontSize: "0.85rem", color: "var(--text-secondary)" }}>
+                E-posta
+              </label>
+              <input
+                className="dj-input"
+                type="email"
+                required
+                autoComplete="email"
+                placeholder="dj@ornek.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: "block", marginBottom: 6, fontSize: "0.85rem", color: "var(--text-secondary)" }}>
+                Şifre
+              </label>
+              <input
+                className="dj-input"
+                type="password"
+                required
+                autoComplete="current-password"
+                placeholder="••••••••"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="dj-btn dj-btn-primary"
+              disabled={authSubmitting}
+              style={{ padding: "11px 16px", marginTop: 4 }}
+            >
+              {authSubmitting ? "Giriş yapılıyor..." : "Giriş Yap"}
+            </button>
+          </form>
+        </section>
+      </div>
+    );
   }
 
   return (
     <div className="page-shell">
-      <header className="top-bar">
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <div
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: 12,
-              background: "rgba(168, 85, 247, 0.16)",
-              border: "1px solid rgba(168, 85, 247, 0.35)",
-              display: "grid",
-              placeItems: "center",
-              color: "#c084fc",
-            }}
-          >
-            <Disc3 size={24} />
-          </div>
+      <header
+        className="dj-card"
+        style={{
+          padding: "16px 20px",
+          marginBottom: 20,
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 12,
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <Disc3 size={24} color="#c084fc" />
           <div>
-            <h1 style={{ margin: 0, fontSize: "1.5rem" }}>DJ Admin Paneli</h1>
-            <p style={{ margin: 0, color: "var(--text-secondary)", fontSize: "0.9rem" }}>
-              Etkinliklerini oluştur, yönet ve karekodlarını paylaş.
-            </p>
+            <h1 style={{ margin: 0, fontSize: "1.3rem" }}>Etkinlik Yönetim Paneli</h1>
+            <div style={{ fontSize: "0.82rem", color: "var(--text-secondary)" }}>
+              {session.user?.email}
+            </div>
           </div>
         </div>
+
+        <button type="button" className="dj-btn dj-btn-secondary" onClick={handleLogout} style={{ padding: "9px 14px" }}>
+          <LogOut size={16} />
+          Çıkış Yap
+        </button>
       </header>
 
       {error && (
-        <div
-          className="dj-card"
-          style={{
-            padding: 14,
-            marginBottom: 18,
-            borderColor: "rgba(244, 63, 94, 0.45)",
-            color: "#fda4af",
-          }}
-        >
+        <div className="dj-card" style={{ padding: 13, marginBottom: 14, borderColor: "rgba(244,63,94,0.45)", color: "#fda4af" }}>
           {error}
         </div>
       )}
+      {notice && (
+        <div className="dj-card" style={{ padding: 13, marginBottom: 14, borderColor: "rgba(16,185,129,0.45)", color: "#6ee7b7" }}>
+          {notice}
+        </div>
+      )}
 
-      <section className="dj-card" style={{ padding: 20, marginBottom: 28 }}>
-        <h2 style={{ margin: "0 0 14px", fontSize: "1.15rem" }}>Yeni Etkinlik Oluştur</h2>
-        <form onSubmit={handleCreateEvent} style={{ display: "grid", gap: 14 }}>
-          <div className="grid-2">
-            <div>
-              <label style={{ display: "block", marginBottom: 6, fontSize: "0.88rem", color: "var(--text-secondary)" }}>
-                Etkinlik Adı *
-              </label>
-              <input
-                className="dj-input"
-                type="text"
-                placeholder="Örn: Cuma Gecesi Kabin Seti"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                required
-              />
-            </div>
-            <div>
-              <label style={{ display: "block", marginBottom: 6, fontSize: "0.88rem", color: "var(--text-secondary)" }}>
-                Kısa Açıklama
-              </label>
-              <input
-                className="dj-input"
-                type="text"
-                placeholder="Örn: House, disco ve hit parçalar — sırayı oylarla sen belirle"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-              />
-            </div>
-          </div>
+      <section className="dj-card" style={{ padding: 20, marginBottom: 24 }}>
+        <h2 style={{ margin: "0 0 14px", fontSize: "1.1rem" }}>Yeni Etkinlik Oluştur</h2>
 
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 20 }}>
-            <label style={{ display: "inline-flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
-              <input
-                type="checkbox"
-                checked={isRequestsOpen}
-                onChange={(e) => setIsRequestsOpen(e.target.checked)}
-              />
-              <span>İstek şarkı alımı açık başlasın</span>
+        <form onSubmit={handleCreateEvent} style={{ display: "grid", gap: 12 }}>
+          <div>
+            <label style={{ display: "block", marginBottom: 6, fontSize: "0.85rem", color: "var(--text-secondary)" }}>
+              Etkinlik Adı *
             </label>
-
-            <label style={{ display: "inline-flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
-              <input
-                type="checkbox"
-                checked={syncSpotify}
-                onChange={(e) => setSyncSpotify(e.target.checked)}
-              />
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                <Music size={15} /> Gelen istekleri Spotify çalma listesine aktar
-              </span>
-            </label>
+            <input
+              className="dj-input"
+              type="text"
+              required
+              placeholder="Örn: Atom Yılbaşı 27"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
           </div>
 
           <div>
-            <button className="dj-btn dj-btn-primary" type="submit" disabled={creating} style={{ padding: "11px 18px" }}>
-              <Plus size={18} />
-              {creating ? "Oluşturuluyor..." : "Etkinliği Oluştur"}
-            </button>
+            <label style={{ display: "block", marginBottom: 6, fontSize: "0.85rem", color: "var(--text-secondary)" }}>
+              Açıklama (isteğe bağlı)
+            </label>
+            <input
+              className="dj-input"
+              type="text"
+              placeholder="Örn: Şarkını seç, oyla ve kabine yön ver"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
           </div>
+
+          <div>
+            <label style={{ display: "block", marginBottom: 6, fontSize: "0.85rem", color: "var(--text-secondary)" }}>
+              Kapak Görseli URL (isteğe bağlı)
+            </label>
+            <input
+              className="dj-input"
+              type="url"
+              placeholder="https://..."
+              value={coverUrl}
+              onChange={(e) => setCoverUrl(e.target.value)}
+            />
+          </div>
+
+          <button type="submit" className="dj-btn dj-btn-primary" disabled={creating} style={{ padding: "11px 16px" }}>
+            <PlusCircle size={18} />
+            {creating ? "Oluşturuluyor..." : "Etkinliği Oluştur"}
+          </button>
         </form>
       </section>
 
-      <section>
-        <h2 style={{ margin: "0 0 14px", fontSize: "1.15rem" }}>
-          Etkinlikler (<span className="font-mono-num">{events.length}</span>)
-        </h2>
+      <section style={{ display: "grid", gap: 14 }}>
+        <h2 style={{ margin: 0, fontSize: "1.1rem" }}>Etkinliklerim</h2>
 
-        {loading ? (
+        {eventsLoading ? (
           <p style={{ color: "var(--text-secondary)" }}>Etkinlikler yükleniyor...</p>
         ) : events.length === 0 ? (
-          <div className="dj-card" style={{ padding: 24, color: "var(--text-secondary)" }}>
-            Henüz etkinlik oluşturulmadı. Yukarıdaki formdan ilk partini ekleyebilirsin.
+          <div className="dj-card" style={{ padding: 20, color: "var(--text-secondary)" }}>
+            Henüz etkinlik oluşturulmamış.
           </div>
         ) : (
-          <div style={{ display: "grid", gap: 14 }}>
-            {events.map((ev) => {
-              const requestPath = `/e/${ev.slug}`;
-              const fullUrl = getEventRequestUrl(ev.slug);
+          events.map((ev) => {
+            const shareUrl = `${window.location.origin}/e/${ev.slug}`;
 
-              return (
-                <div
-                  key={ev.id}
-                  className="dj-card"
-                  style={{
-                    padding: 18,
-                    display: "flex",
-                    flexWrap: "wrap",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 18,
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", gap: 14, minWidth: 240, flex: 1 }}>
-                    {ev.cover_image_url ? (
-                      <img
-                        src={ev.cover_image_url}
-                        alt={ev.title}
-                        style={{ width: 60, height: 60, borderRadius: 12, objectFit: "cover" }}
-                      />
-                    ) : (
-                      <div
-                        style={{
-                          width: 60,
-                          height: 60,
-                          borderRadius: 12,
-                          background: "#1b1f30",
-                          display: "grid",
-                          placeItems: "center",
-                          color: "#9aa2b8",
-                        }}
-                      >
-                        <Disc3 size={26} />
-                      </div>
-                    )}
-
-                    <div>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                        <strong className="font-display" style={{ fontSize: "1.1rem" }}>
-                          {ev.title}
-                        </strong>
-                        <span
-                          className="font-mono-num"
-                          style={{
-                            fontSize: "0.75rem",
-                            padding: "3px 8px",
-                            borderRadius: 999,
-                            background: ev.is_requests_open
-                              ? "rgba(16, 185, 129, 0.15)"
-                              : "rgba(244, 63, 94, 0.15)",
-                            color: ev.is_requests_open ? "#6ee7b7" : "#fda4af",
-                          }}
-                        >
-                          {ev.is_requests_open ? "İSTEK AÇIK" : "İSTEK KAPALI"}
-                        </span>
-                      </div>
-
-                      {ev.description && (
-                        <p style={{ margin: "4px 0 6px", color: "var(--text-secondary)", fontSize: "0.9rem" }}>
-                          {ev.description}
-                        </p>
-                      )}
-
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, fontSize: "0.82rem", color: "var(--text-secondary)" }}>
-                        <span className="font-mono-num">/e/{ev.slug}</span>
-                        {ev.sync_to_spotify_playlist && <span>• Spotify Playlist Aktif</span>}
-                      </div>
-                    </div>
+            return (
+              <div
+                key={ev.id}
+                className="dj-card"
+                style={{
+                  padding: 18,
+                  display: "flex",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 16,
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 16, flex: 1, minWidth: 240 }}>
+                  <div style={{ background: "#ffffff", padding: 8, borderRadius: 10, flexShrink: 0 }}>
+                    <QRCodeCanvas value={shareUrl} size={76} />
                   </div>
 
-                  {/* Tıklandığında istek şarkılar sayfasını açan karekod */}
-                  <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-                    <a
-                      href={requestPath}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title="İstek şarkılar sayfasını açmak için tıkla"
-                      style={{
-                        background: "#ffffff",
-                        padding: 8,
-                        borderRadius: 12,
-                        display: "inline-flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                      }}
-                    >
-                      <QRCodeSVG value={fullUrl} size={76} level="M" />
-                    </a>
-
-                    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                      <button
-                        type="button"
-                        className="dj-btn dj-btn-secondary"
-                        style={{ padding: "8px 12px", fontSize: "0.88rem" }}
-                        onClick={() => navigate(`/admin/events/${ev.id}`)}
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <strong style={{ fontSize: "1.05rem" }}>{ev.title}</strong>
+                      <span
+                        className="font-mono-num"
+                        style={{
+                          fontSize: "0.72rem",
+                          padding: "2px 8px",
+                          borderRadius: 999,
+                          background: ev.is_requests_open
+                            ? "rgba(16,185,129,0.16)"
+                            : "rgba(244,63,94,0.16)",
+                          color: ev.is_requests_open ? "#6ee7b7" : "#fda4af",
+                        }}
                       >
-                        <Settings size={16} />
-                        Yönet
-                      </button>
-
-                      <Link
-                        to={requestPath}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="dj-btn dj-btn-secondary"
-                        style={{ padding: "8px 12px", fontSize: "0.88rem", textDecoration: "none" }}
-                      >
-                        <ExternalLink size={16} />
-                        İstek Ekranı
-                      </Link>
-
-                      <button
-                        type="button"
-                        className="dj-btn dj-btn-danger"
-                        style={{ padding: "8px 12px", fontSize: "0.88rem" }}
-                        onClick={() => handleDeleteEvent(ev.id)}
-                      >
-                        <Trash2 size={16} />
-                        Sil
-                      </button>
+                        {ev.is_requests_open ? "İSTEKLER AÇIK" : "İSTEKLER KAPALI"}
+                      </span>
+                    </div>
+                    <div className="font-mono-num" style={{ fontSize: "0.82rem", color: "var(--text-secondary)", marginTop: 4 }}>
+                      /e/{ev.slug}
                     </div>
                   </div>
                 </div>
-              );
-            })}
-          </div>
+
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                  <button
+                    type="button"
+                    className="dj-btn dj-btn-secondary"
+                    style={{ padding: "8px 12px", fontSize: "0.85rem" }}
+                    onClick={() => handleCopyLink(ev.slug)}
+                  >
+                    {copiedSlug === ev.slug ? <Check size={15} /> : <Copy size={15} />}
+                    {copiedSlug === ev.slug ? "Kopyalandı" : "Linki Kopyala"}
+                  </button>
+
+                  <Link
+                    to={`/e/${ev.slug}`}
+                    className="dj-btn dj-btn-secondary"
+                    style={{ padding: "8px 12px", fontSize: "0.85rem", textDecoration: "none" }}
+                  >
+                    <ExternalLink size={15} />
+                    Sayfayı Aç
+                  </Link>
+
+                  <button
+                    type="button"
+                    className="dj-btn dj-btn-secondary"
+                    style={{ padding: "8px 12px", fontSize: "0.85rem" }}
+                    onClick={() => handleToggleRequests(ev)}
+                  >
+                    {ev.is_requests_open ? <Lock size={15} /> : <Unlock size={15} />}
+                    {ev.is_requests_open ? "Kapat" : "Aç"}
+                  </button>
+
+                  <button
+                    type="button"
+                    className="dj-btn dj-btn-secondary"
+                    style={{ padding: "8px 12px", fontSize: "0.85rem", color: "#fda4af" }}
+                    onClick={() => handleDeleteEvent(ev.id)}
+                  >
+                    <Trash2 size={15} />
+                    Sil
+                  </button>
+                </div>
+              </div>
+            );
+          })
         )}
       </section>
     </div>
