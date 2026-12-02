@@ -40,11 +40,22 @@ async function searchTracks(query) {
 
   if (customEndpoint) {
     const sep = customEndpoint.includes("?") ? "&" : "?";
-    const res = await fetch(`${customEndpoint}${sep}q=${encodeURIComponent(trimmed)}`);
-    if (!res.ok) {
-      throw new Error("Arama servisine ulaşılamadı.");
+    let customRes;
+    try {
+      customRes = await fetch(`${customEndpoint}${sep}q=${encodeURIComponent(trimmed)}`, {
+        method: "GET",
+      });
+    } catch {
+      throw new Error(
+        "Özel arama servisine erişilemedi. Ağ bağlantısı veya reklam engelleyici kontrol edilmeli."
+      );
     }
-    const data = await res.json();
+
+    if (!customRes.ok) {
+      throw new Error(`Arama servisine ulaşılamadı (${customRes.status}).`);
+    }
+
+    const data = await customRes.json();
     if (Array.isArray(data?.tracks)) {
       return data.tracks;
     }
@@ -56,9 +67,17 @@ async function searchTracks(query) {
   url.searchParams.set("entity", "song");
   url.searchParams.set("limit", "10");
 
-  const res = await fetch(url.toString());
+  let res;
+  try {
+    res = await fetch(url.toString(), { method: "GET" });
+  } catch {
+    throw new Error(
+      "Arama isteği engellendi veya ağ bağlantısı kurulamadı. Reklam engelleyici, VPN veya ağ ayarını kontrol et."
+    );
+  }
+
   if (!res.ok) {
-    throw new Error("Şarkı arama servisi şu an yanıt vermiyor.");
+    throw new Error(`Şarkı arama servisi yanıt vermedi (${res.status}).`);
   }
 
   const data = await res.json();
