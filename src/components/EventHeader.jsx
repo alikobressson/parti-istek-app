@@ -36,6 +36,63 @@ function formatTurkishDayMonthTime24(startsAt) {
   return `${day} ${monthName} ${hours}:${minutes}`;
 }
 
+function CountdownUnit({ value, label, accent = false }) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        gap: 3,
+      }}
+    >
+      <span
+        style={{
+          fontWeight: 800,
+          fontStyle: "normal",
+          fontSize: "clamp(1.25rem, 5vw, 1.68rem)",
+          lineHeight: 1,
+          letterSpacing: "0.03em",
+          color: accent ? "#e9d5ff" : "#f8fafc",
+        }}
+      >
+        {value}
+      </span>
+      <span
+        style={{
+          fontSize: "0.64rem",
+          fontWeight: 600,
+          fontStyle: "normal",
+          lineHeight: 1.1,
+          letterSpacing: "0.04em",
+          color: "var(--text-secondary)",
+        }}
+      >
+        {label}
+      </span>
+    </div>
+  );
+}
+
+function UnitSeparator() {
+  return (
+    <span
+      aria-hidden="true"
+      style={{
+        fontWeight: 800,
+        fontStyle: "normal",
+        fontSize: "clamp(1.15rem, 4.6vw, 1.52rem)",
+        lineHeight: 1,
+        opacity: 0.5,
+        alignSelf: "flex-start",
+        marginTop: 1,
+      }}
+    >
+      :
+    </span>
+  );
+}
+
 export default function EventHeader({ eventInfo, children }) {
   const startsAt = eventInfo?.starts_at || null;
   const [countdown, setCountdown] = useState(() => computeRemaining(startsAt));
@@ -119,7 +176,7 @@ export default function EventHeader({ eventInfo, children }) {
         </div>
       </div>
 
-      {/* ALT BÖLÜM: SOLDA GERİ SAYIM RAKAMLARI / PARTİ BAŞLADI, SAĞDA YENİ ŞARKI İSTE BUTONU */}
+      {/* ALT BÖLÜM: SOLDA GERİ SAYIM BİRİMLERİ / PARTİ BAŞLADI, SAĞDA YENİ ŞARKI İSTE BUTONU */}
       {(countdown || showActionSlot) && (
         <div
           style={{
@@ -137,10 +194,10 @@ export default function EventHeader({ eventInfo, children }) {
               <span
                 className="font-mono-num"
                 style={{
-                  height: 44,
+                  minHeight: 44,
                   display: "inline-flex",
                   alignItems: "center",
-                  fontSize: "1rem",
+                  fontSize: "1.05rem",
                   fontWeight: 800,
                   fontStyle: "normal",
                   color: "#34d399",
@@ -155,30 +212,25 @@ export default function EventHeader({ eventInfo, children }) {
                 className="font-mono-num"
                 aria-label="Etkinliğe kalan süre"
                 style={{
-                  height: 44,
+                  minHeight: 44,
                   display: "inline-flex",
-                  alignItems: "center",
+                  alignItems: "flex-start",
                   gap: 6,
-                  fontWeight: 800,
                   fontStyle: "normal",
-                  fontSize: "clamp(1.1rem, 4.4vw, 1.45rem)",
-                  lineHeight: 1,
-                  letterSpacing: "0.03em",
-                  color: "#f8fafc",
                   whiteSpace: "nowrap",
                 }}
               >
                 {countdown.days > 0 && (
                   <>
-                    <span>{countdown.days}g</span>
-                    <span style={{ opacity: 0.45 }}>:</span>
+                    <CountdownUnit value={countdown.days} label="gün" />
+                    <UnitSeparator />
                   </>
                 )}
-                <span>{pad2(countdown.hours)}</span>
-                <span style={{ opacity: 0.5 }}>:</span>
-                <span>{pad2(countdown.minutes)}</span>
-                <span style={{ opacity: 0.5 }}>:</span>
-                <span>{pad2(countdown.seconds)}</span>
+                <CountdownUnit value={pad2(countdown.hours)} label="saat" />
+                <UnitSeparator />
+                <CountdownUnit value={pad2(countdown.minutes)} label="dakika" />
+                <UnitSeparator />
+                <CountdownUnit value={pad2(countdown.seconds)} label="saniye" accent />
               </div>
             )
           ) : (
