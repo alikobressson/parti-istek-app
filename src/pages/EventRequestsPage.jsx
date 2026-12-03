@@ -1,6 +1,16 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { ArrowUp, ArrowDown, Music, Plus, Radio, ArrowLeft, Crown, Flame } from "lucide-react";
+import {
+  ArrowUp,
+  ArrowDown,
+  Music,
+  Plus,
+  Radio,
+  ArrowLeft,
+  Crown,
+  Flame,
+  RefreshCw,
+} from "lucide-react";
 import { supabase } from "../lib/supabase";
 import EventHeader from "../components/EventHeader";
 
@@ -411,12 +421,32 @@ export default function EventRequestsPage() {
   const [requests, setRequests] = useState([]);
   const [userVotes, setUserVotes] = useState({});
   const [votingIds, setVotingIds] = useState(() => new Set());
+  const [refreshing, setRefreshing] = useState(false);
 
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
   const realtimeTimerRef = useRef(null);
+  const noticeTimerRef = useRef(null);
   const lastSyncRef = useRef(0);
+
+  const showTemporaryNotice = useCallback((text, durationMs = 2000) => {
+    setNotice(text);
+    if (noticeTimerRef.current) {
+      clearTimeout(noticeTimerRef.current);
+    }
+    noticeTimerRef.current = setTimeout(() => {
+      setNotice("");
+    }, durationMs);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current) {
+        clearTimeout(noticeTimerRef.current);
+      }
+    };
+  }, []);
 
   const refreshRequestsOnly = useCallback(async (eventId, force = false) => {
     if (!eventId) return;
@@ -437,6 +467,18 @@ export default function EventRequestsPage() {
       setRequests(reqRows);
     }
   }, []);
+
+  const handleManualRefresh = useCallback(async () => {
+    if (!eventInfo?.id || refreshing) return;
+    setRefreshing(true);
+    setError("");
+    try {
+      await refreshRequestsOnly(eventInfo.id, true);
+      showTemporaryNotice("Liste güncellendi.", 1800);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [eventInfo?.id, refreshing, refreshRequestsOnly, showTemporaryNotice]);
 
   useEffect(() => {
     let active = true;
@@ -515,11 +557,9 @@ export default function EventRequestsPage() {
     }
 
     if (state.addedTrackName) {
-      setNotice(`"${state.addedTrackName}" listeye eklendi.`);
-      const t = setTimeout(() => setNotice(""), 2600);
-      return () => clearTimeout(t);
+      showTemporaryNotice(`"${state.addedTrackName}" listeye eklendi.`, 2600);
     }
-  }, [location.state]);
+  }, [location.state, showTemporaryNotice]);
 
   useEffect(() => {
     if (!eventInfo?.id) return;
@@ -747,6 +787,16 @@ export default function EventRequestsPage() {
 
   return (
     <div className="page-shell" style={shellStyle}>
+      <style>{`
+        @keyframes spinRefresh {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
+        }
+        .refresh-spin {
+          animation: spinRefresh 0.75s linear infinite;
+        }
+      `}</style>
+
       <EventHeader
         eventInfo={eventInfo}
         rightTopSlot={
@@ -854,11 +904,12 @@ export default function EventRequestsPage() {
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "space-between",
+                gap: 8,
                 marginBottom: 10,
                 padding: "0 2px",
               }}
             >
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
                 <Flame size={15} color="#f59e0b" />
                 <span
                   className="font-mono-num"
@@ -867,18 +918,43 @@ export default function EventRequestsPage() {
                     fontWeight: 800,
                     letterSpacing: "0.06em",
                     color: "#f3e8ff",
+                    whiteSpace: "nowrap",
                   }}
                 >
                   TOP {topFiveRequests.length} • CANLI SAHNE
                 </span>
               </div>
 
-              <span
-                className="font-mono-num"
-                style={{ fontSize: "0.7rem", color: "var(--text-secondary)" }}
-              >
-                EN ÇOK OY ALANLAR
-              </span>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+                <span
+                  className="font-mono-num"
+                  style={{ fontSize: "0.7rem", color: "var(--text-secondary)" }}
+                >
+                  EN ÇOK OY ALANLAR
+                </span>
+
+                <button
+                  type="button"
+                  className="dj-btn dj-btn-secondary"
+                  onClick={handleManualRefresh}
+                  disabled={refreshing}
+                  aria-label="Listeyi yenile"
+                  title="Listeyi yenile"
+                  style={{
+                    height: 26,
+                    padding: "0 8px",
+                    fontSize: "0.7rem",
+                    fontWeight: 700,
+                    borderRadius: 8,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 4,
+                  }}
+                >
+                  <RefreshCw size={12} className={refreshing ? "refresh-spin" : undefined} />
+                  <span>{refreshing ? "Yenileniyor" : "Yenile"}</span>
+                </button>
+              </div>
             </div>
 
             <div style={{ display: "grid", gap: 9 }}>
