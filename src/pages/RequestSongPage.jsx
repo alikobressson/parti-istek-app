@@ -137,6 +137,7 @@ export default function RequestSongPage() {
 
   const [selectedTrackKey, setSelectedTrackKey] = useState("");
   const [requesterName, setRequesterName] = useState("");
+  const [requestMessage, setRequestMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
 
@@ -266,18 +267,26 @@ export default function RequestSongPage() {
   }
 
   async function insertSongRequest(track) {
-    const trimmedNote = requesterName.trim() || null;
+    const cleanName = requesterName.trim() || null;
+    const cleanMsg = requestMessage.trim() || null;
+
+    // Hem ayrı kolonları (requester_name + message) hem de birleşik gösterimi destekle
+    const combinedRequester =
+      cleanName && cleanMsg
+        ? `${cleanName} — "${cleanMsg}"`
+        : cleanName || (cleanMsg ? `"${cleanMsg}"` : null);
 
     let payload = {
       event_id: eventInfo.id,
       track_name: track.track_name,
       artist_name: track.artist_name,
       artwork_url: track.artwork_url || null,
+      album_art_url: track.artwork_url || null,
       preview_url: track.preview_url || null,
       album_name: track.album_name || null,
       spotify_track_id: track.spotify_track_id || null,
-      requester_name: trimmedNote,
-      message: trimmedNote,
+      requester_name: combinedRequester,
+      message: cleanMsg,
       score: 1,
     };
 
@@ -692,39 +701,59 @@ export default function RequestSongPage() {
                         </Link>
                       </div>
                     ) : (
-                      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                        <input
-                          className="dj-input"
-                          type="text"
-                          placeholder="Adın veya Mesajın (Opsiyonel)"
-                          value={requesterName}
-                          onChange={(e) => setRequesterName(e.target.value)}
-                          style={{
-                            flex: 1,
-                            minWidth: 0,
-                            fontSize: "15px",
-                            height: 40,
-                            padding: "0 10px",
-                          }}
-                        />
-                        <button
-                          type="submit"
-                          className="dj-btn dj-btn-primary"
-                          disabled={submitting}
-                          style={{
-                            height: 40,
-                            padding: "0 14px",
-                            fontSize: "0.84rem",
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: 6,
-                            whiteSpace: "nowrap",
-                            flexShrink: 0,
-                          }}
-                        >
-                          <Send size={14} />
-                          {submitting ? "Gönderiliyor..." : "İsteği Gönder"}
-                        </button>
+                      <div style={{ display: "grid", gap: 8 }}>
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                          <input
+                            className="dj-input"
+                            type="text"
+                            maxLength={40}
+                            placeholder="Adın / Ekibin (Opsiyonel)"
+                            value={requesterName}
+                            onChange={(e) => setRequesterName(e.target.value)}
+                            style={{
+                              flex: "1 1 160px",
+                              minWidth: 0,
+                              fontSize: "15px",
+                              height: 38,
+                              padding: "0 10px",
+                            }}
+                          />
+                          <input
+                            className="dj-input"
+                            type="text"
+                            maxLength={80}
+                            placeholder="Kısa mesajın (Opsiyonel)"
+                            value={requestMessage}
+                            onChange={(e) => setRequestMessage(e.target.value)}
+                            style={{
+                              flex: "2 1 210px",
+                              minWidth: 0,
+                              fontSize: "15px",
+                              height: 38,
+                              padding: "0 10px",
+                            }}
+                          />
+                        </div>
+
+                        <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                          <button
+                            type="submit"
+                            className="dj-btn dj-btn-primary"
+                            disabled={submitting}
+                            style={{
+                              height: 38,
+                              padding: "0 16px",
+                              fontSize: "0.84rem",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 6,
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            <Send size={14} />
+                            {submitting ? "Gönderiliyor..." : "İsteği Gönder"}
+                          </button>
+                        </div>
                       </div>
                     )}
 

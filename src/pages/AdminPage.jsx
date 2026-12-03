@@ -17,19 +17,17 @@ import {
   Upload,
   Image as ImageIcon,
   ListMusic,
-  ThumbsUp,
-  ThumbsDown,
-  Sparkles,
   Music,
+  Clock,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
 const COVER_BUCKET = "event-covers";
 
 const DJ_REACTIONS = [
-  { key: "liked", label: "Beğendim", icon: ThumbsUp },
-  { key: "disliked", label: "Beğenmedim", icon: ThumbsDown },
-  { key: "surprised", label: "Şaşırdım", icon: Sparkles },
+  { key: "liked", emoji: "👍", label: "Beğendim" },
+  { key: "disliked", emoji: "👎", label: "Beğenmedim" },
+  { key: "surprised", emoji: "😮", label: "Şaşırdım" },
 ];
 
 function slugifyTitle(title) {
@@ -60,6 +58,34 @@ function slugifyTitle(title) {
 
   const suffix = Math.random().toString(36).slice(2, 6);
   return `${base || "parti"}-${suffix}`;
+}
+
+function toDatetimeLocalValue(isoString) {
+  if (!isoString) return "";
+  const d = new Date(isoString);
+  if (Number.isNaN(d.getTime())) return "";
+  const offsetMs = d.getTimezoneOffset() * 60000;
+  return new Date(d.getTime() - offsetMs).toISOString().slice(0, 16);
+}
+
+function fromDatetimeLocalValue(localValue) {
+  if (!localValue) return null;
+  const d = new Date(localValue);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toISOString();
+}
+
+function formatEventStartDisplay(isoString) {
+  if (!isoString) return "";
+  const d = new Date(isoString);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleString("tr-TR", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 async function uploadCoverFile(file, slug) {
@@ -101,7 +127,12 @@ function extractMissingColumn(message) {
 }
 
 function getArtworkSrc(item) {
-  const raw = item?.artwork_url || item?.cover_url || item?.artworkUrl || "";
+  const raw =
+    item?.artwork_url ||
+    item?.album_art_url ||
+    item?.cover_url ||
+    item?.artworkUrl ||
+    "";
   return typeof raw === "string" ? raw.trim() : "";
 }
 
@@ -171,6 +202,7 @@ export default function AdminPage() {
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [startsAtLocal, setStartsAtLocal] = useState("");
   const [coverFile, setCoverFile] = useState(null);
   const [coverPreviewUrl, setCoverPreviewUrl] = useState("");
   const [creating, setCreating] = useState(false);
@@ -178,6 +210,7 @@ export default function AdminPage() {
   const [editingEventId, setEditingEventId] = useState(null);
   const [editTitle, setEditTitle] = useState("");
   const [editDescription, setEditDescription] = useState("");
+  const [editStartsAtLocal, setEditStartsAtLocal] = useState("");
   const [editExistingCoverUrl, setEditExistingCoverUrl] = useState("");
   const [editNewCoverFile, setEditNewCoverFile] = useState(null);
   const [editNewCoverPreview, setEditNewCoverPreview] = useState("");
@@ -299,7 +332,7 @@ export default function AdminPage() {
     let payload = {
       dj_reaction: nextReaction,
       dj_comment: nextReaction
-        ? DJ_REACTIONS.find((r) => r.key === nextReaction)?.label || null
+        ? DJ_REACTIONS.find((r) => r.key === nextReaction)?.emoji || null
         : null,
     };
 
@@ -432,6 +465,7 @@ export default function AdminPage() {
         .insert({
           title: title.trim(),
           description: description.trim() || null,
+          starts_at: fromDatetimeLocalValue(startsAtLocal),
           cover_image_url: uploadedCoverUrl,
           slug,
           is_requests_open: true,
@@ -448,6 +482,7 @@ export default function AdminPage() {
 
       setTitle("");
       setDescription("");
+      setStartsAtLocal("");
       setCoverFile(null);
       setShowCreateForm(false);
       setNotice("Yeni etkinlik oluşturuldu.");
@@ -469,6 +504,7 @@ export default function AdminPage() {
     setEditingEventId(ev.id);
     setEditTitle(ev.title || "");
     setEditDescription(ev.description || "");
+    setEditStartsAtLocal(toDatetimeLocalValue(ev.starts_at));
     setEditExistingCoverUrl(ev.cover_image_url || "");
     setEditNewCoverFile(null);
     setEditRequestsOpen(Boolean(ev.is_requests_open));
@@ -478,6 +514,7 @@ export default function AdminPage() {
     setEditingEventId(null);
     setEditTitle("");
     setEditDescription("");
+    setEditStartsAtLocal("");
     setEditExistingCoverUrl("");
     setEditNewCoverFile(null);
   }
@@ -507,6 +544,7 @@ export default function AdminPage() {
       const updates = {
         title: editTitle.trim(),
         description: editDescription.trim() || null,
+        starts_at: fromDatetimeLocalValue(editStartsAtLocal),
         cover_image_url: finalCoverUrl,
         is_requests_open: editRequestsOpen,
       };
@@ -529,7 +567,7 @@ export default function AdminPage() {
       setEvents((prev) => prev.map((item) => (item.id === ev.id ? updatedRow : item)));
       setEditingEventId(null);
       setEditNewCoverFile(null);
-      setNotice("Etkinlik bilgileri ve görseli güncellendi.");
+      setNotice("Etkinlik bilgileri ve başlangıç saati güncellendi.");
     } catch (err) {
       setSavingEdit(false);
       setError(err.message || "Güncelleme sırasında hata oluştu.");
@@ -726,6 +764,7 @@ export default function AdminPage() {
             const shareUrl = `${window.location.origin}/e/${ev.slug}`;
             const isEditing = editingEventId === ev.id;
             const isRequestsOpenPanel = openRequestsEventId === ev.id;
+            const startLabel = formatEventStartDisplay(ev.starts_at);
 
             return (
               <div key={ev.id} className="dj-card" style={{ padding: 18 }}>
@@ -784,11 +823,29 @@ export default function AdminPage() {
                           {ev.is_requests_open ? "İSTEKLER AÇIK" : "İSTEKLER KAPALI"}
                         </span>
                       </div>
+
                       {ev.description && (
                         <div style={{ fontSize: "0.86rem", color: "var(--text-secondary)", marginTop: 4 }}>
                           {ev.description}
                         </div>
                       )}
+
+                      {startLabel && (
+                        <div
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 5,
+                            fontSize: "0.8rem",
+                            color: "#e9d5ff",
+                            marginTop: 5,
+                          }}
+                        >
+                          <Clock size={13} color="#c084fc" />
+                          Başlangıç: {startLabel}
+                        </div>
+                      )}
+
                       <div className="font-mono-num" style={{ fontSize: "0.82rem", color: "var(--text-secondary)", marginTop: 4 }}>
                         /e/{ev.slug}
                       </div>
@@ -825,7 +882,7 @@ export default function AdminPage() {
                       onClick={() => (isEditing ? cancelEditingEvent() : startEditingEvent(ev))}
                     >
                       {isEditing ? <X size={15} /> : <Pencil size={15} />}
-                      {isEditing ? "Kapat" : "Adı Değiştir"}
+                      {isEditing ? "Kapat" : "Düzenle"}
                     </button>
 
                     <button
@@ -869,7 +926,6 @@ export default function AdminPage() {
                   </div>
                 </div>
 
-                {/* Etkinlik İstek Şarkıları (Ana Sayfa Satır Formatı + DJ Tepkisi) */}
                 {isRequestsOpenPanel && (
                   <div
                     style={{
@@ -897,8 +953,7 @@ export default function AdminPage() {
                         const activeReaction = reqItem.dj_reaction || reqItem.djReaction || null;
                         const busy = updatingRequestId === reqItem.id;
                         const artworkSrc = getArtworkSrc(reqItem);
-                        const noteText =
-                          reqItem.requester_name || reqItem.message || "";
+                        const noteText = reqItem.requester_name || reqItem.message || "";
 
                         return (
                           <div
@@ -929,16 +984,32 @@ export default function AdminPage() {
                               <div style={{ flex: 1, minWidth: 0 }}>
                                 <div
                                   style={{
-                                    fontWeight: 600,
-                                    fontSize: "0.9rem",
-                                    lineHeight: 1.25,
-                                    whiteSpace: "nowrap",
-                                    overflow: "hidden",
-                                    textOverflow: "ellipsis",
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: 6,
+                                    minWidth: 0,
                                   }}
                                 >
-                                  {reqItem.track_name}
+                                  <span
+                                    style={{
+                                      fontWeight: 600,
+                                      fontSize: "0.9rem",
+                                      lineHeight: 1.25,
+                                      whiteSpace: "nowrap",
+                                      overflow: "hidden",
+                                      textOverflow: "ellipsis",
+                                    }}
+                                  >
+                                    {reqItem.track_name}
+                                  </span>
+
+                                  {activeReaction && DJ_REACTIONS.find((r) => r.key === activeReaction) && (
+                                    <span style={{ fontSize: "0.95rem", lineHeight: 1, flexShrink: 0 }}>
+                                      {DJ_REACTIONS.find((r) => r.key === activeReaction).emoji}
+                                    </span>
+                                  )}
                                 </div>
+
                                 <div
                                   style={{
                                     fontSize: "0.76rem",
@@ -957,7 +1028,6 @@ export default function AdminPage() {
 
                             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
                               {DJ_REACTIONS.map((rx) => {
-                                const IconComp = rx.icon;
                                 const isSelected = activeReaction === rx.key;
 
                                 return (
@@ -967,19 +1037,20 @@ export default function AdminPage() {
                                     className="dj-btn dj-btn-secondary"
                                     disabled={busy}
                                     onClick={() => handleSetDjReaction(reqItem, rx.key)}
+                                    aria-label={rx.label}
+                                    title={rx.label}
                                     style={{
-                                      padding: "6px 10px",
-                                      fontSize: "0.78rem",
-                                      display: "inline-flex",
-                                      alignItems: "center",
-                                      gap: 5,
-                                      borderColor: isSelected ? "rgba(192,132,252,0.75)" : undefined,
-                                      background: isSelected ? "rgba(168,85,247,0.22)" : undefined,
-                                      color: isSelected ? "#f3e8ff" : undefined,
+                                      width: 34,
+                                      height: 32,
+                                      padding: 0,
+                                      fontSize: "0.95rem",
+                                      display: "grid",
+                                      placeItems: "center",
+                                      borderColor: isSelected ? "rgba(192,132,252,0.8)" : undefined,
+                                      background: isSelected ? "rgba(168,85,247,0.24)" : undefined,
                                     }}
                                   >
-                                    <IconComp size={13} />
-                                    {rx.label}
+                                    {rx.emoji}
                                   </button>
                                 );
                               })}
@@ -1043,6 +1114,18 @@ export default function AdminPage() {
                         type="text"
                         value={editDescription}
                         onChange={(e) => setEditDescription(e.target.value)}
+                      />
+                    </div>
+
+                    <div>
+                      <label style={{ display: "block", marginBottom: 6, fontSize: "0.84rem", color: "var(--text-secondary)" }}>
+                        Etkinlik Başlangıç Tarihi & Saati (Header geri sayımı için)
+                      </label>
+                      <input
+                        className="dj-input"
+                        type="datetime-local"
+                        value={editStartsAtLocal}
+                        onChange={(e) => setEditStartsAtLocal(e.target.value)}
                       />
                     </div>
 
@@ -1161,7 +1244,7 @@ export default function AdminPage() {
                   className="dj-input"
                   type="text"
                   required
-                  placeholder="Örn: Atom Yılbaşı 27"
+                  placeholder="Örn: Ofis Yılbaşı Partisi 2026"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                 />
@@ -1174,9 +1257,21 @@ export default function AdminPage() {
                 <input
                   className="dj-input"
                   type="text"
-                  placeholder="Örn: Şarkını seç, oyla ve kabine yön ver"
+                  placeholder="Örn: Parti öncesi şarkını ekle, oyla!"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: "block", marginBottom: 6, fontSize: "0.85rem", color: "var(--text-secondary)" }}>
+                  Etkinlik Başlangıç Tarihi & Saati (Header geri sayımı için)
+                </label>
+                <input
+                  className="dj-input"
+                  type="datetime-local"
+                  value={startsAtLocal}
+                  onChange={(e) => setStartsAtLocal(e.target.value)}
                 />
               </div>
 

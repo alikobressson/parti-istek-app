@@ -45,6 +45,15 @@ function getDjEmoji(item) {
   return null;
 }
 
+function getRequesterBadgeText(item) {
+  const name = String(item?.requester_name || "").trim();
+  const msg = String(item?.message || "").trim();
+  if (name && msg && !name.includes(msg)) {
+    return `${name} • "${msg}"`;
+  }
+  return name || (msg ? `"${msg}"` : "");
+}
+
 function computeNextScore(row, delta) {
   const currentScore = Number(row?.score ?? 0);
   return currentScore + delta;
@@ -625,6 +634,7 @@ export default function EventRequestsPage() {
                 const isBusy = votingIds.has(item.id);
                 const artworkSrc = getArtworkSrc(item);
                 const djEmoji = getDjEmoji(item);
+                const badgeText = getRequesterBadgeText(item);
 
                 return (
                   <div
@@ -726,6 +736,27 @@ export default function EventRequestsPage() {
                       >
                         {item.artist_name}
                       </div>
+
+                      {badgeText && (
+                        <div
+                          style={{
+                            marginTop: 4,
+                            display: "inline-block",
+                            maxWidth: "100%",
+                            fontSize: "0.72rem",
+                            color: "#e9d5ff",
+                            background: "rgba(192,132,252,0.14)",
+                            border: "1px solid rgba(192,132,252,0.25)",
+                            borderRadius: 6,
+                            padding: "1px 7px",
+                            whiteSpace: "nowrap",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                          }}
+                        >
+                          {badgeText}
+                        </div>
+                      )}
                     </div>
 
                     <VoteControls
@@ -750,6 +781,7 @@ export default function EventRequestsPage() {
                 const isBusy = votingIds.has(item.id);
                 const artworkSrc = getArtworkSrc(item);
                 const djEmoji = getDjEmoji(item);
+                const badgeText = getRequesterBadgeText(item);
 
                 return (
                   <div
@@ -832,6 +864,7 @@ export default function EventRequestsPage() {
                         }}
                       >
                         {item.artist_name}
+                        {badgeText ? ` • ${badgeText}` : ""}
                       </div>
                     </div>
 
