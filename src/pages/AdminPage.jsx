@@ -20,6 +20,7 @@ import {
   Music,
   Clock,
   Printer,
+  Eraser,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
@@ -374,6 +375,61 @@ export default function AdminPage() {
         `DJ tepkisi kaydedilemedi${
           err?.message ? ` (${err.message})` : ""
         }. Gerekirse song_requests tablosuna dj_reaction kolonu ekleyin.`
+      );
+    } finally {
+      setUpdatingRequestId(null);
+    }
+  }
+
+  async function handleClearRequesterNote(reqItem) {
+    if (!reqItem?.id || updatingRequestId) return;
+    setError("");
+    setNotice("");
+    setUpdatingRequestId(reqItem.id);
+
+    let payload = {
+      requester_name: null,
+      message: null,
+    };
+
+    try {
+      let updatedRow = { ...reqItem, requester_name: null, message: null };
+
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        const { data, error: updErr } = await supabase
+          .from("song_requests")
+          .update(payload)
+          .eq("id", reqItem.id)
+          .select("*")
+          .single();
+
+        if (!updErr) {
+          updatedRow = data || updatedRow;
+          break;
+        }
+
+        const missingCol = extractMissingColumn(updErr.message);
+        if (missingCol && Object.prototype.hasOwnProperty.call(payload, missingCol)) {
+          const nextPayload = { ...payload };
+          delete nextPayload[missingCol];
+          payload = nextPayload;
+          continue;
+        }
+
+        throw updErr;
+      }
+
+      setEventRequests((prev) =>
+        prev.map((item) =>
+          item.id === reqItem.id
+            ? { ...item, ...updatedRow, requester_name: null, message: null }
+            : item
+        )
+      );
+      setNotice(`"${reqItem.track_name}" şarkısındaki isim ve mesaj silindi.`);
+    } catch (err) {
+      setError(
+        `İsim ve mesaj silinemedi${err?.message ? ` (${err.message})` : ""}.`
       );
     } finally {
       setUpdatingRequestId(null);
@@ -963,7 +1019,17 @@ export default function AdminPage() {
                         const activeReaction = reqItem.dj_reaction || reqItem.djReaction || null;
                         const busy = updatingRequestId === reqItem.id;
                         const artworkSrc = getArtworkSrc(reqItem);
-                        const noteText = reqItem.requester_name || reqItem.message || "";
+                        const hasRequesterNote = Boolean(
+                          String(reqItem.requester_name || "").trim() ||
+                            String(reqItem.message || "").trim()
+                        );
+                        const noteText =
+                          reqItem.requester_name &&
+                          reqItem.message &&
+                          !String(reqItem.requester_name).includes(String(reqItem.message))
+                            ? `${reqItem.requester_name} • "${reqItem.message}"`
+                            : reqItem.requester_name ||
+                              (reqItem.message ? `"${reqItem.message}"` : "");
 
                         return (
                           <div
@@ -1064,6 +1130,28 @@ export default function AdminPage() {
                                   </button>
                                 );
                               })}
+
+                              {hasRequesterNote && (
+                                <button
+                                  type="button"
+                                  className="dj-btn dj-btn-secondary"
+                                  disabled={busy}
+                                  onClick={() => handleClearRequesterNote(reqItem)}
+                                  title="Şarkıdaki isim ve mesajı sil"
+                                  style={{
+                                    padding: "6px 10px",
+                                    fontSize: "0.78rem",
+                                    color: "#fde68a",
+                                    borderColor: "rgba(245,158,11,0.35)",
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: 4,
+                                  }}
+                                >
+                                  <Eraser size={13} />
+                                  Notu Sil
+                                </button>
+                              )}
 
                               <button
                                 type="button"
