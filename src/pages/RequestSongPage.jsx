@@ -83,6 +83,12 @@ function getTrackUniqueKey(track, index = "") {
   return index !== "" ? `${base}-${index}` : base;
 }
 
+function extractMissingColumn(message) {
+  if (!message) return null;
+  const match = message.match(/Could not find the '([^']+)' column/i);
+  return match ? match[1] : null;
+}
+
 export default function RequestSongPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
@@ -207,49 +213,41 @@ export default function RequestSongPage() {
   }
 
   async function insertSongRequest(track) {
-    const basePayload = {
+    let payload = {
       event_id: eventInfo.id,
       track_name: track.track_name,
       artist_name: track.artist_name,
+      album_name: track.album_name || null,
       artwork_url: track.artwork_url || null,
       preview_url: track.preview_url || null,
+      spotify_track_id: track.spotify_track_id || null,
       requester_name: requesterName.trim() || null,
       score: 1,
     };
 
-    const fullPayload = {
-      ...basePayload,
-      album_name: track.album_name || null,
-      spotify_track_id: track.spotify_track_id || null,
-    };
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      const { data, error } = await supabase
+        .from("song_requests")
+        .insert(payload)
+        .select("*")
+        .single();
 
-    const firstAttempt = await supabase
-      .from("song_requests")
-      .insert(fullPayload)
-      .select("*")
-      .single();
+      if (!error) {
+        return { data, error: null };
+      }
 
-    if (!firstAttempt.error) {
-      return { data: firstAttempt.data, error: null };
+      const missingCol = extractMissingColumn(error.message);
+      if (missingCol && Object.prototype.hasOwnProperty.call(payload, missingCol)) {
+        const nextPayload = { ...payload };
+        delete nextPayload[missingCol];
+        payload = nextPayload;
+        continue;
+      }
+
+      return { data: null, error: error.message || "Veritabanı kayıt hatası." };
     }
 
-    const secondAttempt = await supabase
-      .from("song_requests")
-      .insert(basePayload)
-      .select("*")
-      .single();
-
-    if (!secondAttempt.error) {
-      return { data: secondAttempt.data, error: null };
-    }
-
-    return {
-      data: null,
-      error:
-        secondAttempt.error.message ||
-        firstAttempt.error.message ||
-        "Veritabanı kayıt hatası.",
-    };
+    return { data: null, error: "Veritabanı şeması ile kayıt eşleştirilemedi." };
   }
 
   async function handleConfirmAdd(e, track) {
@@ -332,7 +330,6 @@ export default function RequestSongPage() {
 
   return (
     <div className="page-shell" style={shellStyle}>
-      {/* Üst Gezinim */}
       <div
         style={{
           display: "flex",
@@ -373,7 +370,6 @@ export default function RequestSongPage() {
         </span>
       </div>
 
-      {/* Arama Kutusu */}
       <section className="dj-card" style={{ padding: 14, marginBottom: 14 }}>
         <div style={{ position: "relative", width: "100%" }}>
           <input
@@ -431,7 +427,6 @@ export default function RequestSongPage() {
         )}
       </section>
 
-      {/* Sonuç Listesi + Seçilen Şarkının Hemen Altında Araya Giren İstek Satırı */}
       <section style={{ display: "grid", gap: 8 }}>
         {searching ? (
           <p style={{ color: "var(--text-secondary)", fontSize: "0.88rem", padding: "6px 4px" }}>
@@ -567,7 +562,6 @@ export default function RequestSongPage() {
                   </div>
                 </div>
 
-                {/* Seçilen Şarkının Hemen Altında Araya Giren Satır */}
                 {isSelected && (
                   <form
                     onSubmit={(e) => handleConfirmAdd(e, track)}
