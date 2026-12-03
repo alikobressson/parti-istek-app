@@ -144,6 +144,14 @@ export default function RequestSongPage() {
   const [playingKey, setPlayingKey] = useState("");
   const audioRef = useRef(null);
 
+  const stopPreviewAudio = () => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+    }
+    setPlayingKey("");
+  };
+
   useEffect(() => {
     return () => {
       if (audioRef.current) {
@@ -193,6 +201,7 @@ export default function RequestSongPage() {
   }, [slug]);
 
   useEffect(() => {
+    stopPreviewAudio();
     const trimmed = searchQuery.trim();
     if (!trimmed) {
       setResults([]);
@@ -242,7 +251,12 @@ export default function RequestSongPage() {
 
   function handleSelectTrack(key) {
     setSubmitError("");
-    setSelectedTrackKey((prev) => (prev === key ? "" : key));
+    setSelectedTrackKey((prev) => {
+      if (prev === key) return "";
+      setRequesterName("");
+      setRequestMessage("");
+      return key;
+    });
   }
 
   function handleTogglePreview(e, key, previewUrl) {
@@ -250,8 +264,7 @@ export default function RequestSongPage() {
     if (!previewUrl) return;
 
     if (playingKey === key) {
-      audioRef.current?.pause();
-      setPlayingKey("");
+      stopPreviewAudio();
       return;
     }
 
@@ -270,7 +283,6 @@ export default function RequestSongPage() {
     const cleanName = requesterName.trim() || null;
     const cleanMsg = requestMessage.trim() || null;
 
-    // Hem ayrı kolonları (requester_name + message) hem de birleşik gösterimi destekle
     const combinedRequester =
       cleanName && cleanMsg
         ? `${cleanName} — "${cleanMsg}"`
@@ -344,10 +356,7 @@ export default function RequestSongPage() {
       return;
     }
 
-    if (audioRef.current) {
-      audioRef.current.pause();
-      setPlayingKey("");
-    }
+    stopPreviewAudio();
 
     navigate(`/e/${slug}`, {
       replace: false,
@@ -542,6 +551,8 @@ export default function RequestSongPage() {
                     <img
                       src={track.artwork_url}
                       alt={track.track_name}
+                      loading="lazy"
+                      decoding="async"
                       style={{
                         width: 44,
                         height: 44,

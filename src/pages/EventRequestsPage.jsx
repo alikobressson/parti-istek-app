@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { ArrowUp, ArrowDown, Music, Plus, Radio, ArrowLeft, Crown, Flame } from "lucide-react";
 import { supabase } from "../lib/supabase";
@@ -59,7 +59,14 @@ function computeNextScore(row, delta) {
   return currentScore + delta;
 }
 
-function TrackArtwork({ src, alt, size = 42, radius = 8, iconSize = 17, highlight = false }) {
+const TrackArtwork = memo(function TrackArtwork({
+  src,
+  alt,
+  size = 42,
+  radius = 8,
+  iconSize = 17,
+  highlight = false,
+}) {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -92,7 +99,7 @@ function TrackArtwork({ src, alt, size = 42, radius = 8, iconSize = 17, highligh
     <img
       src={src}
       alt={alt}
-      loading="eager"
+      loading="lazy"
       decoding="async"
       onError={() => setFailed(true)}
       style={{
@@ -109,9 +116,9 @@ function TrackArtwork({ src, alt, size = 42, radius = 8, iconSize = 17, highligh
       }}
     />
   );
-}
+});
 
-function VoteControls({ item, myVote, isBusy, onVote, large = false }) {
+const VoteControls = memo(function VoteControls({ item, myVote, isBusy, onVote, large = false }) {
   const btnSize = large ? 36 : 32;
   const iconSize = large ? 18 : 17;
 
@@ -171,7 +178,226 @@ function VoteControls({ item, myVote, isBusy, onVote, large = false }) {
       </button>
     </div>
   );
-}
+});
+
+const StageTrackCard = memo(function StageTrackCard({ item, rank, myVote, isBusy, onVote }) {
+  const isFirst = rank === 1;
+  const artworkSrc = getArtworkSrc(item);
+  const djEmoji = getDjEmoji(item);
+  const badgeText = getRequesterBadgeText(item);
+
+  return (
+    <div
+      style={{
+        padding: isFirst ? "11px 12px" : "9px 11px",
+        borderRadius: 12,
+        display: "flex",
+        alignItems: "center",
+        gap: 10,
+        minWidth: 0,
+        background: isFirst
+          ? "linear-gradient(135deg, rgba(250,204,21,0.14), rgba(168,85,247,0.22))"
+          : "rgba(255,255,255,0.045)",
+        border: isFirst
+          ? "1px solid rgba(250,204,21,0.52)"
+          : "1px solid rgba(192,132,252,0.22)",
+      }}
+    >
+      <div
+        className="font-mono-num"
+        style={{
+          width: isFirst ? 30 : 26,
+          height: isFirst ? 30 : 26,
+          borderRadius: 8,
+          display: "grid",
+          placeItems: "center",
+          flexShrink: 0,
+          fontWeight: 800,
+          fontSize: isFirst ? "0.84rem" : "0.78rem",
+          background: isFirst ? "rgba(250,204,21,0.22)" : "rgba(192,132,252,0.16)",
+          color: isFirst ? "#fde047" : "#e9d5ff",
+          border: isFirst
+            ? "1px solid rgba(250,204,21,0.45)"
+            : "1px solid rgba(192,132,252,0.28)",
+        }}
+      >
+        {isFirst ? <Crown size={15} /> : `#${rank}`}
+      </div>
+
+      <TrackArtwork
+        src={artworkSrc}
+        alt={item.track_name}
+        size={isFirst ? 58 : 50}
+        radius={10}
+        iconSize={20}
+        highlight
+      />
+
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+            minWidth: 0,
+          }}
+        >
+          <span
+            style={{
+              fontWeight: 700,
+              fontSize: isFirst ? "1rem" : "0.94rem",
+              lineHeight: 1.25,
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              color: isFirst ? "#fef9c3" : "inherit",
+            }}
+          >
+            {item.track_name}
+          </span>
+
+          {djEmoji && (
+            <span
+              title="DJ Yorumu"
+              aria-label={`DJ yorumu ${djEmoji}`}
+              style={{
+                fontSize: isFirst ? "1.1rem" : "1rem",
+                lineHeight: 1,
+                flexShrink: 0,
+              }}
+            >
+              {djEmoji}
+            </span>
+          )}
+        </div>
+
+        <div
+          style={{
+            fontSize: isFirst ? "0.82rem" : "0.78rem",
+            color: "var(--text-secondary)",
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            marginTop: 2,
+          }}
+        >
+          {item.artist_name}
+        </div>
+
+        {badgeText && (
+          <div
+            style={{
+              marginTop: 4,
+              display: "inline-block",
+              maxWidth: "100%",
+              fontSize: "0.72rem",
+              color: "#e9d5ff",
+              background: "rgba(192,132,252,0.14)",
+              border: "1px solid rgba(192,132,252,0.25)",
+              borderRadius: 6,
+              padding: "1px 7px",
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+            }}
+          >
+            {badgeText}
+          </div>
+        )}
+      </div>
+
+      <VoteControls item={item} myVote={myVote} isBusy={isBusy} onVote={onVote} large />
+    </div>
+  );
+});
+
+const CompactTrackRow = memo(function CompactTrackRow({ item, rank, myVote, isBusy, onVote }) {
+  const artworkSrc = getArtworkSrc(item);
+  const djEmoji = getDjEmoji(item);
+  const badgeText = getRequesterBadgeText(item);
+
+  return (
+    <div
+      className="dj-card"
+      style={{
+        padding: "8px 10px",
+        display: "flex",
+        alignItems: "center",
+        gap: 10,
+        minWidth: 0,
+      }}
+    >
+      <span
+        className="font-mono-num"
+        style={{
+          width: 22,
+          textAlign: "center",
+          fontSize: "0.74rem",
+          color: "var(--text-secondary)",
+          flexShrink: 0,
+        }}
+      >
+        #{rank}
+      </span>
+
+      <TrackArtwork src={artworkSrc} alt={item.track_name} size={42} radius={8} iconSize={17} />
+
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+            minWidth: 0,
+          }}
+        >
+          <span
+            style={{
+              fontWeight: 600,
+              fontSize: "0.9rem",
+              lineHeight: 1.25,
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+            }}
+          >
+            {item.track_name}
+          </span>
+
+          {djEmoji && (
+            <span
+              title="DJ Yorumu"
+              aria-label={`DJ yorumu ${djEmoji}`}
+              style={{
+                fontSize: "0.95rem",
+                lineHeight: 1,
+                flexShrink: 0,
+              }}
+            >
+              {djEmoji}
+            </span>
+          )}
+        </div>
+
+        <div
+          style={{
+            fontSize: "0.76rem",
+            color: "var(--text-secondary)",
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            marginTop: 2,
+          }}
+        >
+          {item.artist_name}
+          {badgeText ? ` • ${badgeText}` : ""}
+        </div>
+      </div>
+
+      <VoteControls item={item} myVote={myVote} isBusy={isBusy} onVote={onVote} />
+    </div>
+  );
+});
 
 export default function EventRequestsPage() {
   const { slug } = useParams();
@@ -190,13 +416,19 @@ export default function EventRequestsPage() {
   const [notice, setNotice] = useState("");
 
   const realtimeTimerRef = useRef(null);
+  const lastSyncRef = useRef(0);
 
-  const refreshRequestsOnly = useCallback(async (eventId) => {
+  const refreshRequestsOnly = useCallback(async (eventId, force = false) => {
     if (!eventId) return;
+    const now = Date.now();
+    if (!force && now - lastSyncRef.current < 450) return;
+    lastSyncRef.current = now;
 
     const { data: reqRows, error: reqErr } = await supabase
       .from("song_requests")
-      .select("*")
+      .select(
+        "id, event_id, track_name, artist_name, artwork_url, album_art_url, cover_url, score, upvotes, downvotes, dj_reaction, dj_comment, requester_name, message, created_at"
+      )
       .eq("event_id", eventId)
       .order("score", { ascending: false })
       .order("created_at", { ascending: true });
@@ -233,7 +465,9 @@ export default function EventRequestsPage() {
       const [reqRes, voteRes] = await Promise.all([
         supabase
           .from("song_requests")
-          .select("*")
+          .select(
+            "id, event_id, track_name, artist_name, artwork_url, album_art_url, cover_url, score, upvotes, downvotes, dj_reaction, dj_comment, requester_name, message, created_at"
+          )
           .eq("event_id", evData.id)
           .order("score", { ascending: false })
           .order("created_at", { ascending: true }),
@@ -245,6 +479,7 @@ export default function EventRequestsPage() {
 
       if (!active) return;
 
+      lastSyncRef.current = Date.now();
       const list = reqRes.data || [];
       setRequests(list);
 
@@ -294,8 +529,8 @@ export default function EventRequestsPage() {
         clearTimeout(realtimeTimerRef.current);
       }
       realtimeTimerRef.current = setTimeout(() => {
-        refreshRequestsOnly(eventInfo.id);
-      }, 300);
+        refreshRequestsOnly(eventInfo.id, true);
+      }, 450);
     };
 
     const channel = supabase
@@ -321,7 +556,7 @@ export default function EventRequestsPage() {
   }, [eventInfo?.id, refreshRequestsOnly]);
 
   async function syncSongRequestCounters(targetRow, prevVote, finalVote, delta) {
-    if (!targetRow?.id || delta === 0) return;
+    if (!targetRow?.id || delta === 0) return null;
 
     const nextScore = computeNextScore(targetRow, delta);
     const updates = { score: nextScore };
@@ -340,7 +575,14 @@ export default function EventRequestsPage() {
       updates.downvotes = Math.max(0, targetRow.downvotes + downDelta);
     }
 
-    await supabase.from("song_requests").update(updates).eq("id", targetRow.id);
+    const { data } = await supabase
+      .from("song_requests")
+      .update(updates)
+      .eq("id", targetRow.id)
+      .select("id, score, upvotes, downvotes")
+      .maybeSingle();
+
+    return data || updates;
   }
 
   async function persistVote(requestId, nextValue, isRemoving) {
@@ -394,51 +636,58 @@ export default function EventRequestsPage() {
     }
   }
 
-  async function handleVote(requestId, nextValue) {
-    if (!eventInfo || votingIds.has(requestId)) return;
+  const handleVote = useCallback(
+    async (requestId, nextValue) => {
+      if (!eventInfo || votingIds.has(requestId)) return;
 
-    setError("");
-    const prevVote = Number(userVotes[requestId] || 0);
-    const isRemoving = prevVote === nextValue;
-    const finalVote = isRemoving ? 0 : nextValue;
-    const delta = finalVote - prevVote;
-    const currentRow = requests.find((r) => r.id === requestId);
+      setError("");
+      const prevVote = Number(userVotes[requestId] || 0);
+      const isRemoving = prevVote === nextValue;
+      const finalVote = isRemoving ? 0 : nextValue;
+      const delta = finalVote - prevVote;
+      const currentRow = requests.find((r) => r.id === requestId);
 
-    setVotingIds((prev) => {
-      const next = new Set(prev);
-      next.add(requestId);
-      return next;
-    });
-
-    setUserVotes((prev) => ({ ...prev, [requestId]: finalVote }));
-    setRequests((prev) =>
-      prev.map((row) =>
-        row.id === requestId ? { ...row, score: computeNextScore(row, delta) } : row
-      )
-    );
-
-    try {
-      await persistVote(requestId, nextValue, isRemoving);
-      if (currentRow) {
-        await syncSongRequestCounters(currentRow, prevVote, finalVote, delta);
-      }
-      await refreshRequestsOnly(eventInfo.id);
-    } catch (err) {
-      setUserVotes((prev) => ({ ...prev, [requestId]: prevVote }));
-      setRequests((prev) =>
-        prev.map((row) =>
-          row.id === requestId ? { ...row, score: computeNextScore(row, -delta) } : row
-        )
-      );
-      setError(`Oy kaydedilemedi${err?.message ? ` (${err.message})` : ""}.`);
-    } finally {
       setVotingIds((prev) => {
         const next = new Set(prev);
-        next.delete(requestId);
+        next.add(requestId);
         return next;
       });
-    }
-  }
+
+      setUserVotes((prev) => ({ ...prev, [requestId]: finalVote }));
+      setRequests((prev) =>
+        prev.map((row) =>
+          row.id === requestId ? { ...row, score: computeNextScore(row, delta) } : row
+        )
+      );
+
+      try {
+        await persistVote(requestId, nextValue, isRemoving);
+        if (currentRow) {
+          const synced = await syncSongRequestCounters(currentRow, prevVote, finalVote, delta);
+          if (synced) {
+            setRequests((prev) =>
+              prev.map((row) => (row.id === requestId ? { ...row, ...synced } : row))
+            );
+          }
+        }
+      } catch (err) {
+        setUserVotes((prev) => ({ ...prev, [requestId]: prevVote }));
+        setRequests((prev) =>
+          prev.map((row) =>
+            row.id === requestId ? { ...row, score: computeNextScore(row, -delta) } : row
+          )
+        );
+        setError(`Oy kaydedilemedi${err?.message ? ` (${err.message})` : ""}.`);
+      } finally {
+        setVotingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(requestId);
+          return next;
+        });
+      }
+    },
+    [eventInfo, votingIds, userVotes, requests, voterToken]
+  );
 
   const sortedRequests = useMemo(() => {
     return [...requests].sort((a, b) => {
@@ -633,255 +882,31 @@ export default function EventRequestsPage() {
             </div>
 
             <div style={{ display: "grid", gap: 9 }}>
-              {topFiveRequests.map((item, idx) => {
-                const rank = idx + 1;
-                const isFirst = rank === 1;
-                const myVote = userVotes[item.id] || 0;
-                const isBusy = votingIds.has(item.id);
-                const artworkSrc = getArtworkSrc(item);
-                const djEmoji = getDjEmoji(item);
-                const badgeText = getRequesterBadgeText(item);
-
-                return (
-                  <div
-                    key={item.id}
-                    style={{
-                      padding: isFirst ? "11px 12px" : "9px 11px",
-                      borderRadius: 12,
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 10,
-                      minWidth: 0,
-                      background: isFirst
-                        ? "linear-gradient(135deg, rgba(250,204,21,0.14), rgba(168,85,247,0.22))"
-                        : "rgba(255,255,255,0.045)",
-                      border: isFirst
-                        ? "1px solid rgba(250,204,21,0.52)"
-                        : "1px solid rgba(192,132,252,0.22)",
-                    }}
-                  >
-                    <div
-                      className="font-mono-num"
-                      style={{
-                        width: isFirst ? 30 : 26,
-                        height: isFirst ? 30 : 26,
-                        borderRadius: 8,
-                        display: "grid",
-                        placeItems: "center",
-                        flexShrink: 0,
-                        fontWeight: 800,
-                        fontSize: isFirst ? "0.84rem" : "0.78rem",
-                        background: isFirst
-                          ? "rgba(250,204,21,0.22)"
-                          : "rgba(192,132,252,0.16)",
-                        color: isFirst ? "#fde047" : "#e9d5ff",
-                        border: isFirst
-                          ? "1px solid rgba(250,204,21,0.45)"
-                          : "1px solid rgba(192,132,252,0.28)",
-                      }}
-                    >
-                      {isFirst ? <Crown size={15} /> : `#${rank}`}
-                    </div>
-
-                    <TrackArtwork
-                      src={artworkSrc}
-                      alt={item.track_name}
-                      size={isFirst ? 58 : 50}
-                      radius={10}
-                      iconSize={20}
-                      highlight
-                    />
-
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 6,
-                          minWidth: 0,
-                        }}
-                      >
-                        <span
-                          style={{
-                            fontWeight: 700,
-                            fontSize: isFirst ? "1rem" : "0.94rem",
-                            lineHeight: 1.25,
-                            whiteSpace: "nowrap",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            color: isFirst ? "#fef9c3" : "inherit",
-                          }}
-                        >
-                          {item.track_name}
-                        </span>
-
-                        {djEmoji && (
-                          <span
-                            title="DJ Yorumu"
-                            aria-label={`DJ yorumu ${djEmoji}`}
-                            style={{
-                              fontSize: isFirst ? "1.1rem" : "1rem",
-                              lineHeight: 1,
-                              flexShrink: 0,
-                            }}
-                          >
-                            {djEmoji}
-                          </span>
-                        )}
-                      </div>
-
-                      <div
-                        style={{
-                          fontSize: isFirst ? "0.82rem" : "0.78rem",
-                          color: "var(--text-secondary)",
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          marginTop: 2,
-                        }}
-                      >
-                        {item.artist_name}
-                      </div>
-
-                      {badgeText && (
-                        <div
-                          style={{
-                            marginTop: 4,
-                            display: "inline-block",
-                            maxWidth: "100%",
-                            fontSize: "0.72rem",
-                            color: "#e9d5ff",
-                            background: "rgba(192,132,252,0.14)",
-                            border: "1px solid rgba(192,132,252,0.25)",
-                            borderRadius: 6,
-                            padding: "1px 7px",
-                            whiteSpace: "nowrap",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                          }}
-                        >
-                          {badgeText}
-                        </div>
-                      )}
-                    </div>
-
-                    <VoteControls
-                      item={item}
-                      myVote={myVote}
-                      isBusy={isBusy}
-                      onVote={handleVote}
-                      large
-                    />
-                  </div>
-                );
-              })}
+              {topFiveRequests.map((item, idx) => (
+                <StageTrackCard
+                  key={item.id}
+                  item={item}
+                  rank={idx + 1}
+                  myVote={userVotes[item.id] || 0}
+                  isBusy={votingIds.has(item.id)}
+                  onVote={handleVote}
+                />
+              ))}
             </div>
           </section>
 
           {remainingRequests.length > 0 && (
             <section style={{ display: "grid", gap: 8 }}>
-              {remainingRequests.map((item, idx) => {
-                const rank = idx + 6;
-                const myVote = userVotes[item.id] || 0;
-                const isBusy = votingIds.has(item.id);
-                const artworkSrc = getArtworkSrc(item);
-                const djEmoji = getDjEmoji(item);
-                const badgeText = getRequesterBadgeText(item);
-
-                return (
-                  <div
-                    key={item.id}
-                    className="dj-card"
-                    style={{
-                      padding: "8px 10px",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 10,
-                      minWidth: 0,
-                    }}
-                  >
-                    <span
-                      className="font-mono-num"
-                      style={{
-                        width: 22,
-                        textAlign: "center",
-                        fontSize: "0.74rem",
-                        color: "var(--text-secondary)",
-                        flexShrink: 0,
-                      }}
-                    >
-                      #{rank}
-                    </span>
-
-                    <TrackArtwork
-                      src={artworkSrc}
-                      alt={item.track_name}
-                      size={42}
-                      radius={8}
-                      iconSize={17}
-                    />
-
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 6,
-                          minWidth: 0,
-                        }}
-                      >
-                        <span
-                          style={{
-                            fontWeight: 600,
-                            fontSize: "0.9rem",
-                            lineHeight: 1.25,
-                            whiteSpace: "nowrap",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                          }}
-                        >
-                          {item.track_name}
-                        </span>
-
-                        {djEmoji && (
-                          <span
-                            title="DJ Yorumu"
-                            aria-label={`DJ yorumu ${djEmoji}`}
-                            style={{
-                              fontSize: "0.95rem",
-                              lineHeight: 1,
-                              flexShrink: 0,
-                            }}
-                          >
-                            {djEmoji}
-                          </span>
-                        )}
-                      </div>
-
-                      <div
-                        style={{
-                          fontSize: "0.76rem",
-                          color: "var(--text-secondary)",
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          marginTop: 2,
-                        }}
-                      >
-                        {item.artist_name}
-                        {badgeText ? ` • ${badgeText}` : ""}
-                      </div>
-                    </div>
-
-                    <VoteControls
-                      item={item}
-                      myVote={myVote}
-                      isBusy={isBusy}
-                      onVote={handleVote}
-                    />
-                  </div>
-                );
-              })}
+              {remainingRequests.map((item, idx) => (
+                <CompactTrackRow
+                  key={item.id}
+                  item={item}
+                  rank={idx + 6}
+                  myVote={userVotes[item.id] || 0}
+                  isBusy={votingIds.has(item.id)}
+                  onVote={handleVote}
+                />
+              ))}
             </section>
           )}
         </div>
