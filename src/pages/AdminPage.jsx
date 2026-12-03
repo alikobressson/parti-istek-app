@@ -20,6 +20,7 @@ import {
   ThumbsUp,
   ThumbsDown,
   Sparkles,
+  Music,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
@@ -97,6 +98,58 @@ function extractMissingColumn(message) {
   if (!message) return null;
   const match = message.match(/Could not find the '([^']+)' column/i);
   return match ? match[1] : null;
+}
+
+function getArtworkSrc(item) {
+  const raw = item?.artwork_url || item?.cover_url || item?.artworkUrl || "";
+  return typeof raw === "string" ? raw.trim() : "";
+}
+
+function AdminTrackArtwork({ src, alt }) {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
+  if (!src || failed) {
+    return (
+      <div
+        style={{
+          width: 42,
+          height: 42,
+          borderRadius: 8,
+          background: "rgba(255,255,255,0.06)",
+          border: "1px solid rgba(255,255,255,0.08)",
+          display: "grid",
+          placeItems: "center",
+          flexShrink: 0,
+          color: "var(--text-secondary)",
+        }}
+      >
+        <Music size={17} />
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt={alt}
+      loading="eager"
+      decoding="async"
+      onError={() => setFailed(true)}
+      style={{
+        width: 42,
+        height: 42,
+        borderRadius: 8,
+        objectFit: "cover",
+        display: "block",
+        flexShrink: 0,
+        border: "1px solid rgba(255,255,255,0.1)",
+      }}
+    />
+  );
 }
 
 export default function AdminPage() {
@@ -278,7 +331,9 @@ export default function AdminPage() {
       }
 
       setEventRequests((prev) =>
-        prev.map((item) => (item.id === reqItem.id ? { ...item, ...updatedRow, dj_reaction: nextReaction } : item))
+        prev.map((item) =>
+          item.id === reqItem.id ? { ...item, ...updatedRow, dj_reaction: nextReaction } : item
+        )
       );
     } catch (err) {
       setError(
@@ -814,7 +869,7 @@ export default function AdminPage() {
                   </div>
                 </div>
 
-                {/* Etkinlik İstek Şarkıları Yönetimi (DJ Tepkisi + Listeden Çıkarma) */}
+                {/* Etkinlik İstek Şarkıları (Ana Sayfa Satır Formatı + DJ Tepkisi) */}
                 {isRequestsOpenPanel && (
                   <div
                     style={{
@@ -826,7 +881,7 @@ export default function AdminPage() {
                     }}
                   >
                     <div style={{ fontSize: "0.9rem", fontWeight: 600, color: "#e9d5ff" }}>
-                      İstek Şarkılar & DJ Tepkisi
+                      İstek Şarkılar
                     </div>
 
                     {loadingRequests ? (
@@ -841,29 +896,62 @@ export default function AdminPage() {
                       eventRequests.map((reqItem) => {
                         const activeReaction = reqItem.dj_reaction || reqItem.djReaction || null;
                         const busy = updatingRequestId === reqItem.id;
+                        const artworkSrc = getArtworkSrc(reqItem);
+                        const noteText =
+                          reqItem.requester_name || reqItem.message || "";
 
                         return (
                           <div
                             key={reqItem.id}
+                            className="dj-card"
                             style={{
-                              padding: "10px 12px",
-                              borderRadius: 12,
-                              background: "rgba(255,255,255,0.03)",
-                              border: "1px solid rgba(255,255,255,0.07)",
+                              padding: "8px 10px",
                               display: "flex",
                               flexWrap: "wrap",
                               alignItems: "center",
                               justifyContent: "space-between",
                               gap: 10,
+                              minWidth: 0,
+                              background: "rgba(255,255,255,0.025)",
                             }}
                           >
-                            <div style={{ minWidth: 180, flex: 1 }}>
-                              <div style={{ fontWeight: 600, fontSize: "0.9rem" }}>
-                                {reqItem.track_name}
-                              </div>
-                              <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>
-                                {reqItem.artist_name} • Oy: {reqItem.score ?? 0}
-                                {reqItem.requester_name ? ` • ${reqItem.requester_name}` : ""}
+                            <div
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: 10,
+                                minWidth: 190,
+                                flex: 1,
+                              }}
+                            >
+                              <AdminTrackArtwork src={artworkSrc} alt={reqItem.track_name} />
+
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <div
+                                  style={{
+                                    fontWeight: 600,
+                                    fontSize: "0.9rem",
+                                    lineHeight: 1.25,
+                                    whiteSpace: "nowrap",
+                                    overflow: "hidden",
+                                    textOverflow: "ellipsis",
+                                  }}
+                                >
+                                  {reqItem.track_name}
+                                </div>
+                                <div
+                                  style={{
+                                    fontSize: "0.76rem",
+                                    color: "var(--text-secondary)",
+                                    whiteSpace: "nowrap",
+                                    overflow: "hidden",
+                                    textOverflow: "ellipsis",
+                                    marginTop: 2,
+                                  }}
+                                >
+                                  {reqItem.artist_name} • Oy: {reqItem.score ?? 0}
+                                  {noteText ? ` • ${noteText}` : ""}
+                                </div>
                               </div>
                             </div>
 
