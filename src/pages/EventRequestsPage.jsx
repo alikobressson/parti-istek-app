@@ -429,6 +429,13 @@ export default function EventRequestsPage() {
   const realtimeTimerRef = useRef(null);
   const noticeTimerRef = useRef(null);
   const lastSyncRef = useRef(0);
+  const requestsRef = useRef([]);
+  const userVotesRef = useRef({});
+  const votingIdsRef = useRef(new Set());
+
+  requestsRef.current = requests;
+  userVotesRef.current = userVotes;
+  votingIdsRef.current = votingIds;
 
   const showTemporaryNotice = useCallback((text, durationMs = 2000) => {
     setNotice(text);
@@ -456,14 +463,17 @@ export default function EventRequestsPage() {
 
     const { data: reqRows, error: reqErr } = await supabase
       .from("song_requests")
-      .select(
-        "id, event_id, track_name, artist_name, artwork_url, album_art_url, cover_url, score, upvotes, downvotes, dj_reaction, dj_comment, requester_name, message, created_at"
-      )
+      .select("*")
       .eq("event_id", eventId)
       .order("score", { ascending: false })
       .order("created_at", { ascending: true });
 
-    if (!reqErr && Array.isArray(reqRows)) {
+    if (reqErr) {
+      setError("İstek listesi güncellenemedi. Lütfen tekrar dene.");
+      return;
+    }
+
+    if (Array.isArray(reqRows)) {
       setRequests(reqRows);
     }
   }, []);
@@ -507,9 +517,7 @@ export default function EventRequestsPage() {
       const [reqRes, voteRes] = await Promise.all([
         supabase
           .from("song_requests")
-          .select(
-            "id, event_id, track_name, artist_name, artwork_url, album_art_url, cover_url, score, upvotes, downvotes, dj_reaction, dj_comment, requester_name, message, created_at"
-          )
+          .select("*")
           .eq("event_id", evData.id)
           .order("score", { ascending: false })
           .order("created_at", { ascending: true }),
@@ -522,17 +530,24 @@ export default function EventRequestsPage() {
       if (!active) return;
 
       lastSyncRef.current = Date.now();
-      const list = reqRes.data || [];
-      setRequests(list);
 
-      const allowedIds = new Set(list.map((r) => r.id));
-      const nextVotes = {};
-      for (const v of voteRes.data || []) {
-        if (allowedIds.has(v.request_id)) {
-          nextVotes[v.request_id] = Number(v.vote_value || 0);
+      if (reqRes.error) {
+        setError("İstek listesi yüklenemedi. Lütfen tekrar dene.");
+        setRequests([]);
+      } else {
+        const list = reqRes.data || [];
+        setRequests(list);
+
+        const allowedIds = new Set(list.map((r) => r.id));
+        const nextVotes = {};
+        for (const v of voteRes.data || []) {
+          if (allowedIds.has(v.request_id)) {
+            nextVotes[v.request_id] = Number(v.vote_value || 0);
+          }
         }
+        setUserVotes(nextVotes);
       }
-      setUserVotes(nextVotes);
+
       setInitialLoading(false);
     }
 
@@ -619,7 +634,7 @@ export default function EventRequestsPage() {
       .from("song_requests")
       .update(updates)
       .eq("id", targetRow.id)
-      .select("id, score, upvotes, downvotes")
+      .select("*")
       .maybeSingle();
 
     return data || updates;
@@ -678,14 +693,14 @@ export default function EventRequestsPage() {
 
   const handleVote = useCallback(
     async (requestId, nextValue) => {
-      if (!eventInfo || votingIds.has(requestId)) return;
+      if (!eventInfo || votingIdsRef.current.has(requestId)) return;
 
       setError("");
-      const prevVote = Number(userVotes[requestId] || 0);
+      const prevVote = Number(userVotesRef.current[requestId] || 0);
       const isRemoving = prevVote === nextValue;
       const finalVote = isRemoving ? 0 : nextValue;
       const delta = finalVote - prevVote;
-      const currentRow = requests.find((r) => r.id === requestId);
+      const currentRow = requestsRef.current.find((r) => r.id === requestId);
 
       setVotingIds((prev) => {
         const next = new Set(prev);
@@ -726,7 +741,7 @@ export default function EventRequestsPage() {
         });
       }
     },
-    [eventInfo, votingIds, userVotes, requests, voterToken]
+    [eventInfo, voterToken]
   );
 
   const sortedRequests = useMemo(() => {
