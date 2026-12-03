@@ -29,14 +29,23 @@ function getVoterToken() {
   }
 }
 
-function TrackArtwork({ url, alt, size = 42, radius = 8, iconSize = 17 }) {
+function getArtworkSrc(item) {
+  const raw =
+    item?.artwork_url ||
+    item?.cover_url ||
+    item?.artworkUrl ||
+    "";
+  return typeof raw === "string" ? raw.trim() : "";
+}
+
+function TrackArtwork({ src, alt, size = 44, radius = 8, iconSize = 18 }) {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     setFailed(false);
-  }, [url]);
+  }, [src]);
 
-  if (!url || failed) {
+  if (!src || failed) {
     return (
       <div
         style={{
@@ -58,15 +67,17 @@ function TrackArtwork({ url, alt, size = 42, radius = 8, iconSize = 17 }) {
 
   return (
     <img
-      src={url}
+      src={src}
       alt={alt}
-      loading="lazy"
+      loading="eager"
+      decoding="async"
       onError={() => setFailed(true)}
       style={{
         width: size,
         height: size,
         borderRadius: radius,
         objectFit: "cover",
+        display: "block",
         flexShrink: 0,
         border: "1px solid rgba(255,255,255,0.1)",
       }}
@@ -324,7 +335,6 @@ export default function EventRequestsPage() {
 
   return (
     <div className="page-shell" style={shellStyle}>
-      {/* Etkinlik Logosu, Adı, Açıklaması, Durum Rozeti ve Yeni Şarkı İste Butonu */}
       <header
         className="dj-card"
         style={{
@@ -398,7 +408,6 @@ export default function EventRequestsPage() {
           </div>
         </div>
 
-        {/* İstekler Açık Rozeti + Yeni Şarkı İste Butonu */}
         <div
           style={{
             paddingTop: 10,
@@ -480,7 +489,6 @@ export default function EventRequestsPage() {
         </div>
       )}
 
-      {/* Tek Satır İstek Şarkılar Listesi */}
       <section style={{ display: "grid", gap: 8 }}>
         {sortedRequests.length === 0 ? (
           <div
@@ -498,6 +506,7 @@ export default function EventRequestsPage() {
           sortedRequests.map((item) => {
             const myVote = userVotes[item.id] || 0;
             const isBusy = votingId === item.id;
+            const artworkSrc = getArtworkSrc(item);
 
             return (
               <div
@@ -512,11 +521,11 @@ export default function EventRequestsPage() {
                 }}
               >
                 <TrackArtwork
-                  url={item.artwork_url}
+                  src={artworkSrc}
                   alt={item.track_name}
-                  size={42}
+                  size={44}
                   radius={8}
-                  iconSize={17}
+                  iconSize={18}
                 />
 
                 <div style={{ flex: 1, minWidth: 0 }}>
@@ -546,7 +555,6 @@ export default function EventRequestsPage() {
                   </div>
                 </div>
 
-                {/* Tek Satır Yukarı / Skor / Aşağı Oy Kontrolü */}
                 <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
                   <button
                     type="button"
