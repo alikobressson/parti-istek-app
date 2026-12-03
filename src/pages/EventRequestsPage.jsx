@@ -498,42 +498,49 @@ export default function EventRequestsPage() {
 
   return (
     <div className="page-shell" style={shellStyle}>
-      <EventHeader eventInfo={eventInfo}>
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <Radio size={14} color={eventInfo.is_requests_open ? "#6ee7b7" : "#fda4af"} />
-          <span
-            className="font-mono-num"
-            style={{
-              fontSize: "0.72rem",
-              fontWeight: 700,
-              padding: "3px 8px",
-              borderRadius: 999,
-              background: eventInfo.is_requests_open
-                ? "rgba(16,185,129,0.14)"
-                : "rgba(244,63,94,0.14)",
-              color: eventInfo.is_requests_open ? "#6ee7b7" : "#fda4af",
-            }}
-          >
-            {eventInfo.is_requests_open ? "İSTEKLER AÇIK" : "İSTEKLER KAPALI"}
-          </span>
-        </div>
-
+      <EventHeader
+        eventInfo={eventInfo}
+        rightTopSlot={
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <Radio size={15} color={eventInfo.is_requests_open ? "#34d399" : "#fda4af"} />
+            <span
+              className="font-mono-num"
+              style={{
+                fontSize: "0.76rem",
+                fontWeight: 800,
+                letterSpacing: "0.04em",
+                padding: "5px 11px",
+                borderRadius: 999,
+                whiteSpace: "nowrap",
+                background: eventInfo.is_requests_open
+                  ? "rgba(16,185,129,0.16)"
+                  : "rgba(244,63,94,0.16)",
+                color: eventInfo.is_requests_open ? "#34d399" : "#fda4af",
+              }}
+            >
+              {eventInfo.is_requests_open ? "İSTEKLER AÇIK" : "İSTEKLER KAPALI"}
+            </span>
+          </div>
+        }
+      >
         {eventInfo.is_requests_open && (
           <Link
             to={`/e/${slug}/iste`}
             className="dj-btn dj-btn-primary"
             style={{
               textDecoration: "none",
-              height: 38,
-              padding: "0 14px",
-              fontSize: "0.84rem",
+              height: 44,
+              padding: "0 18px",
+              fontSize: "0.95rem",
+              fontWeight: 700,
+              borderRadius: 14,
               display: "inline-flex",
               alignItems: "center",
-              gap: 6,
-              flexShrink: 0,
+              gap: 8,
+              whiteSpace: "nowrap",
             }}
           >
-            <Plus size={16} />
+            <Plus size={18} />
             Yeni Şarkı İste
           </Link>
         )}
@@ -583,7 +590,6 @@ export default function EventRequestsPage() {
         </div>
       ) : (
         <div style={{ display: "grid", gap: 14 }}>
-          {/* TOP 5 CANLI SAHNE VİTRİNİ */}
           <section
             className="dj-card"
             style={{
@@ -772,7 +778,6 @@ export default function EventRequestsPage() {
             </div>
           </section>
 
-          {/* 6. ŞARKI VE DEVAMI: MEVCUT KOMPAKT LİSTE */}
           {remainingRequests.length > 0 && (
             <section style={{ display: "grid", gap: 8 }}>
               {remainingRequests.map((item, idx) => {
