@@ -15,13 +15,11 @@ import {
   X,
   Save,
   Upload,
-  ListMusic,
   Image as ImageIcon,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
 const COVER_BUCKET = "event-covers";
-const PLAYLIST_PREFS_KEY = "parti_istek_spotify_playlists_v1";
 
 function slugifyTitle(title) {
   const trMap = {
@@ -51,30 +49,6 @@ function slugifyTitle(title) {
 
   const suffix = Math.random().toString(36).slice(2, 6);
   return `${base || "parti"}-${suffix}`;
-}
-
-function getDefaultPlaylistName(eventTitle) {
-  const cleanTitle = (eventTitle || "Etkinlik").trim();
-  return `${cleanTitle} — İstekler`;
-}
-
-function readPlaylistPrefs() {
-  try {
-    const raw = window.localStorage.getItem(PLAYLIST_PREFS_KEY);
-    return raw ? JSON.parse(raw) : {};
-  } catch {
-    return {};
-  }
-}
-
-function savePlaylistPref(eventId, playlistName) {
-  try {
-    const current = readPlaylistPrefs();
-    current[eventId] = playlistName;
-    window.localStorage.setItem(PLAYLIST_PREFS_KEY, JSON.stringify(current));
-  } catch {
-    // Depolama erişimi kısıtlıysa sessiz geç
-  }
 }
 
 async function uploadCoverFile(file, slug) {
@@ -136,9 +110,6 @@ export default function AdminPage() {
   const [editRequestsOpen, setEditRequestsOpen] = useState(true);
   const [savingEdit, setSavingEdit] = useState(false);
 
-  const [playlistNames, setPlaylistNames] = useState({});
-  const [exportingEventId, setExportingEventId] = useState(null);
-
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [copiedSlug, setCopiedSlug] = useState("");
@@ -196,15 +167,7 @@ export default function AdminPage() {
     if (fetchErr) {
       setError("Etkinlikler yüklenemedi.");
     } else {
-      const rows = data || [];
-      setEvents(rows);
-
-      const savedPrefs = readPlaylistPrefs();
-      const nextNames = {};
-      for (const ev of rows) {
-        nextNames[ev.id] = savedPrefs[ev.id] || getDefaultPlaylistName(ev.title);
-      }
-      setPlaylistNames(nextNames);
+      setEvents(data || []);
     }
     setEventsLoading(false);
   }
@@ -305,10 +268,6 @@ export default function AdminPage() {
 
       if (data) {
         setEvents((prev) => [data, ...prev]);
-        setPlaylistNames((prev) => ({
-          ...prev,
-          [data.id]: getDefaultPlaylistName(data.title),
-        }));
       } else {
         await loadEvents();
       }
@@ -382,14 +341,6 @@ export default function AdminPage() {
 
       const updatedRow = data ? data : { ...ev, ...updates };
       setEvents((prev) => prev.map((item) => (item.id === ev.id ? updatedRow : item)));
-      setPlaylistNames((prev) => {
-        const currentCustom = readPlaylistPrefs()[ev.id];
-        if (currentCustom) return prev;
-        return {
-          ...prev,
-          [ev.id]: getDefaultPlaylistName(updatedRow.title),
-        };
-      });
       setEditingEventId(null);
       setEditNewCoverFile(null);
       setNotice("Etkinlik bilgileri ve görseli güncellendi.");
@@ -442,83 +393,6 @@ export default function AdminPage() {
     navigator.clipboard?.writeText(url);
     setCopiedSlug(slug);
     setTimeout(() => setCopiedSlug(""), 1800);
-  }
-
-  function handlePlaylistNameChange(ev, value) {
-    setPlaylistNames((prev) => ({
-      ...prev,
-      [ev.id]: value,
-    }));
-    savePlaylistPref(ev.id, value.trim() || getDefaultPlaylistName(ev.title));
-  }
-
-  async function handleExportToSpotify(ev) {
-    setError("");
-    setNotice("");
-    setExportingEventId(ev.id);
-
-    const targetPlaylistName =
-      (playlistNames[ev.id] || "").trim() || getDefaultPlaylistName(ev.title);
-
-    try {
-      const { data: reqRows, error: reqErr } = await supabase
-        .from("song_requests")
-        .select("id, track_name, artist_name, spotify_track_id, score")
-        .eq("event_id", ev.id)
-        .order("score", { ascending: false })
-        .order("created_at", { ascending: true });
-
-      if (reqErr) {
-        throw new Error("Etkinliğe ait istekler okunamadı.");
-      }
-
-      if (!reqRows || reqRows.length === 0) {
-        setExportingEventId(null);
-        setError("Bu etkinlikte Spotify'a aktarılacak şarkı isteği bulunmuyor.");
-        return;
-      }
-
-      const { data, error: fnErr } = await supabase.functions.invoke("spotify-export", {
-        body: {
-          eventId: ev.id,
-          eventTitle: ev.title,
-          playlistName: targetPlaylistName,
-          tracks: reqRows,
-        },
-      });
-
-      setExportingEventId(null);
-
-      if (fnErr) {
-        let detail = fnErr.message || "Edge Function çağrısı başarısız.";
-        if (fnErr.context && typeof fnErr.context.json === "function") {
-          try {
-            const errBody = await fnErr.context.json();
-            if (errBody?.error) detail = errBody.error;
-          } catch {
-            // JSON parse edilemezse mevcut mesajı koru
-          }
-        }
-        setError(`Spotify aktarım hatası: ${detail}`);
-        return;
-      }
-
-      if (data?.error) {
-        setError(`Spotify aktarım hatası: ${data.error}`);
-        return;
-      }
-
-      const addedCount = data?.addedCount ?? 0;
-      const playlistUrl = data?.playlistUrl;
-      setNotice(
-        playlistUrl
-          ? `"${targetPlaylistName}" listesine ${addedCount} şarkı aktarıldı: ${playlistUrl}`
-          : `"${targetPlaylistName}" listesine ${addedCount} şarkı aktarıldı.`
-      );
-    } catch (err) {
-      setExportingEventId(null);
-      setError(err instanceof Error ? err.message : "Spotify aktarımında hata oluştu.");
-    }
   }
 
   if (authLoading) {
@@ -644,7 +518,12 @@ export default function AdminPage() {
       )}
 
       <section style={{ display: "grid", gap: 14, marginBottom: 24 }}>
-        <h2 style={{ margin: 0, fontSize: "1.1rem" }}>Etkinliklerim</h2>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <h2 style={{ margin: 0, fontSize: "1.1rem" }}>Etkinliklerim</h2>
+          <span className="font-mono-num" style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
+            {sortedEvents.length} etkinlik
+          </span>
+        </div>
 
         {eventsLoading ? (
           <p style={{ color: "var(--text-secondary)" }}>Etkinlikler yükleniyor...</p>
@@ -656,23 +535,26 @@ export default function AdminPage() {
           sortedEvents.map((ev) => {
             const shareUrl = `${window.location.origin}/e/${ev.slug}`;
             const isEditing = editingEventId === ev.id;
-            const currentPlaylistName =
-              playlistNames[ev.id] ?? getDefaultPlaylistName(ev.title);
 
             return (
               <div key={ev.id} className="dj-card" style={{ padding: 18 }}>
                 <div
                   style={{
                     display: "flex",
-                    flexWrap: "wrap",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 16,
+                    flexDirection: "column",
+                    gap: 14,
                   }}
                 >
-                  <div style={{ display: "flex", alignItems: "center", gap: 14, flex: 1, minWidth: 250 }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      alignItems: "center",
+                      gap: 14,
+                    }}
+                  >
                     <div style={{ background: "#ffffff", padding: 7, borderRadius: 10, flexShrink: 0 }}>
-                      <QRCodeCanvas value={shareUrl} size={74} />
+                      <QRCodeCanvas value={shareUrl} size={72} />
                     </div>
 
                     {ev.cover_image_url ? (
@@ -680,8 +562,8 @@ export default function AdminPage() {
                         src={ev.cover_image_url}
                         alt={ev.title}
                         style={{
-                          width: 74,
-                          height: 74,
+                          width: 72,
+                          height: 72,
                           borderRadius: 10,
                           objectFit: "cover",
                           flexShrink: 0,
@@ -691,8 +573,8 @@ export default function AdminPage() {
                     ) : (
                       <div
                         style={{
-                          width: 74,
-                          height: 74,
+                          width: 72,
+                          height: 72,
                           borderRadius: 10,
                           background: "rgba(255,255,255,0.04)",
                           border: "1px solid rgba(255,255,255,0.08)",
@@ -706,7 +588,7 @@ export default function AdminPage() {
                       </div>
                     )}
 
-                    <div style={{ minWidth: 0 }}>
+                    <div style={{ flex: 1, minWidth: 220 }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                         <strong style={{ fontSize: "1.05rem" }}>{ev.title}</strong>
                         <span
@@ -735,7 +617,15 @@ export default function AdminPage() {
                     </div>
                   </div>
 
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                  <div
+                    style={{
+                      paddingTop: 12,
+                      borderTop: "1px solid rgba(255,255,255,0.07)",
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: 8,
+                    }}
+                  >
                     <button
                       type="button"
                       className="dj-btn dj-btn-secondary"
@@ -785,41 +675,6 @@ export default function AdminPage() {
                       Sil
                     </button>
                   </div>
-                </div>
-
-                <div
-                  style={{
-                    marginTop: 14,
-                    paddingTop: 12,
-                    borderTop: "1px solid rgba(255,255,255,0.07)",
-                    display: "flex",
-                    flexWrap: "wrap",
-                    alignItems: "center",
-                    gap: 8,
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", gap: 6, color: "var(--text-secondary)", fontSize: "0.82rem" }}>
-                    <ListMusic size={15} color="#1db954" />
-                    <span>Spotify Playlist:</span>
-                  </div>
-                  <input
-                    className="dj-input"
-                    type="text"
-                    value={currentPlaylistName}
-                    onChange={(e) => handlePlaylistNameChange(ev, e.target.value)}
-                    placeholder={getDefaultPlaylistName(ev.title)}
-                    style={{ flex: 1, minWidth: 200, padding: "7px 10px", fontSize: "0.84rem" }}
-                  />
-                  <button
-                    type="button"
-                    className="dj-btn dj-btn-secondary"
-                    disabled={exportingEventId === ev.id}
-                    onClick={() => handleExportToSpotify(ev)}
-                    style={{ padding: "7px 12px", fontSize: "0.84rem" }}
-                  >
-                    <ListMusic size={15} />
-                    {exportingEventId === ev.id ? "Aktarılıyor..." : "Spotify'a Aktar"}
-                  </button>
                 </div>
 
                 {isEditing && (
