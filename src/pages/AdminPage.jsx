@@ -16,10 +16,20 @@ import {
   Save,
   Upload,
   Image as ImageIcon,
+  ListMusic,
+  ThumbsUp,
+  ThumbsDown,
+  Sparkles,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
 const COVER_BUCKET = "event-covers";
+
+const DJ_REACTIONS = [
+  { key: "liked", label: "Beğendim", icon: ThumbsUp },
+  { key: "disliked", label: "Beğenmedim", icon: ThumbsDown },
+  { key: "surprised", label: "Şaşırdım", icon: Sparkles },
+];
 
 function slugifyTitle(title) {
   const trMap = {
@@ -83,6 +93,12 @@ async function uploadCoverFile(file, slug) {
   return pubData?.publicUrl || null;
 }
 
+function extractMissingColumn(message) {
+  if (!message) return null;
+  const match = message.match(/Could not find the '([^']+)' column/i);
+  return match ? match[1] : null;
+}
+
 export default function AdminPage() {
   const [session, setSession] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -93,6 +109,11 @@ export default function AdminPage() {
 
   const [events, setEvents] = useState([]);
   const [eventsLoading, setEventsLoading] = useState(false);
+
+  const [openRequestsEventId, setOpenRequestsEventId] = useState(null);
+  const [eventRequests, setEventRequests] = useState([]);
+  const [loadingRequests, setLoadingRequests] = useState(false);
+  const [updatingRequestId, setUpdatingRequestId] = useState(null);
 
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [title, setTitle] = useState("");
@@ -179,8 +200,118 @@ export default function AdminPage() {
       setEvents([]);
       setEditingEventId(null);
       setShowCreateForm(false);
+      setOpenRequestsEventId(null);
+      setEventRequests([]);
     }
   }, [session]);
+
+  async function loadEventRequests(eventId) {
+    setLoadingRequests(true);
+    setError("");
+
+    const { data, error: reqErr } = await supabase
+      .from("song_requests")
+      .select("*")
+      .eq("event_id", eventId)
+      .order("score", { ascending: false })
+      .order("created_at", { ascending: true });
+
+    if (reqErr) {
+      setError("İstek şarkılar yüklenemedi.");
+      setEventRequests([]);
+    } else {
+      setEventRequests(data || []);
+    }
+    setLoadingRequests(false);
+  }
+
+  async function handleToggleEventRequestsPanel(eventId) {
+    if (openRequestsEventId === eventId) {
+      setOpenRequestsEventId(null);
+      setEventRequests([]);
+      return;
+    }
+    setOpenRequestsEventId(eventId);
+    await loadEventRequests(eventId);
+  }
+
+  async function handleSetDjReaction(reqItem, reactionKey) {
+    if (!reqItem || updatingRequestId) return;
+    setError("");
+    setUpdatingRequestId(reqItem.id);
+
+    const currentReaction = reqItem.dj_reaction || reqItem.djReaction || null;
+    const nextReaction = currentReaction === reactionKey ? null : reactionKey;
+
+    let payload = {
+      dj_reaction: nextReaction,
+      dj_comment: nextReaction
+        ? DJ_REACTIONS.find((r) => r.key === nextReaction)?.label || null
+        : null,
+    };
+
+    try {
+      let updatedRow = { ...reqItem, dj_reaction: nextReaction };
+
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const { data, error: updErr } = await supabase
+          .from("song_requests")
+          .update(payload)
+          .eq("id", reqItem.id)
+          .select("*")
+          .single();
+
+        if (!updErr) {
+          updatedRow = data || updatedRow;
+          break;
+        }
+
+        const missingCol = extractMissingColumn(updErr.message);
+        if (missingCol && Object.prototype.hasOwnProperty.call(payload, missingCol)) {
+          const nextPayload = { ...payload };
+          delete nextPayload[missingCol];
+          payload = nextPayload;
+          continue;
+        }
+
+        throw updErr;
+      }
+
+      setEventRequests((prev) =>
+        prev.map((item) => (item.id === reqItem.id ? { ...item, ...updatedRow, dj_reaction: nextReaction } : item))
+      );
+    } catch (err) {
+      setError(
+        `DJ tepkisi kaydedilemedi${
+          err?.message ? ` (${err.message})` : ""
+        }. Gerekirse song_requests tablosuna dj_reaction kolonu ekleyin.`
+      );
+    } finally {
+      setUpdatingRequestId(null);
+    }
+  }
+
+  async function handleRemoveSongRequest(requestId, trackName) {
+    if (!requestId || updatingRequestId) return;
+    setError("");
+    setNotice("");
+    setUpdatingRequestId(requestId);
+
+    const { error: delErr } = await supabase
+      .from("song_requests")
+      .delete()
+      .eq("id", requestId);
+
+    setUpdatingRequestId(null);
+
+    if (delErr) {
+      setError(`"${trackName}" listeden çıkarılamadı.`);
+      return;
+    }
+
+    setEventRequests((prev) => prev.filter((item) => item.id !== requestId));
+    setNotice(`"${trackName}" istek listesinden çıkarıldı.`);
+  }
 
   const sortedEvents = useMemo(() => {
     return [...events].sort((a, b) => {
@@ -384,6 +515,10 @@ export default function AdminPage() {
     if (editingEventId === evId) {
       setEditingEventId(null);
     }
+    if (openRequestsEventId === evId) {
+      setOpenRequestsEventId(null);
+      setEventRequests([]);
+    }
     setEvents((prev) => prev.filter((item) => item.id !== evId));
     setNotice("Etkinlik silindi.");
   }
@@ -535,24 +670,12 @@ export default function AdminPage() {
           sortedEvents.map((ev) => {
             const shareUrl = `${window.location.origin}/e/${ev.slug}`;
             const isEditing = editingEventId === ev.id;
+            const isRequestsOpenPanel = openRequestsEventId === ev.id;
 
             return (
               <div key={ev.id} className="dj-card" style={{ padding: 18 }}>
-                <div
-                  style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 14,
-                  }}
-                >
-                  <div
-                    style={{
-                      display: "flex",
-                      flexWrap: "wrap",
-                      alignItems: "center",
-                      gap: 14,
-                    }}
-                  >
+                <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 14 }}>
                     <div style={{ background: "#ffffff", padding: 7, borderRadius: 10, flexShrink: 0 }}>
                       <QRCodeCanvas value={shareUrl} size={72} />
                     </div>
@@ -629,6 +752,20 @@ export default function AdminPage() {
                     <button
                       type="button"
                       className="dj-btn dj-btn-secondary"
+                      style={{
+                        padding: "8px 12px",
+                        fontSize: "0.85rem",
+                        borderColor: isRequestsOpenPanel ? "rgba(192,132,252,0.55)" : undefined,
+                      }}
+                      onClick={() => handleToggleEventRequestsPanel(ev.id)}
+                    >
+                      <ListMusic size={15} />
+                      {isRequestsOpenPanel ? "İstekleri Gizle" : "İstekleri Yönet"}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="dj-btn dj-btn-secondary"
                       style={{ padding: "8px 12px", fontSize: "0.85rem" }}
                       onClick={() => (isEditing ? cancelEditingEvent() : startEditingEvent(ev))}
                     >
@@ -676,6 +813,114 @@ export default function AdminPage() {
                     </button>
                   </div>
                 </div>
+
+                {/* Etkinlik İstek Şarkıları Yönetimi (DJ Tepkisi + Listeden Çıkarma) */}
+                {isRequestsOpenPanel && (
+                  <div
+                    style={{
+                      marginTop: 16,
+                      paddingTop: 14,
+                      borderTop: "1px solid rgba(255,255,255,0.08)",
+                      display: "grid",
+                      gap: 8,
+                    }}
+                  >
+                    <div style={{ fontSize: "0.9rem", fontWeight: 600, color: "#e9d5ff" }}>
+                      İstek Şarkılar & DJ Tepkisi
+                    </div>
+
+                    {loadingRequests ? (
+                      <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--text-secondary)" }}>
+                        İstek şarkılar yükleniyor...
+                      </p>
+                    ) : eventRequests.length === 0 ? (
+                      <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--text-secondary)" }}>
+                        Bu etkinlik için henüz şarkı isteği yok.
+                      </p>
+                    ) : (
+                      eventRequests.map((reqItem) => {
+                        const activeReaction = reqItem.dj_reaction || reqItem.djReaction || null;
+                        const busy = updatingRequestId === reqItem.id;
+
+                        return (
+                          <div
+                            key={reqItem.id}
+                            style={{
+                              padding: "10px 12px",
+                              borderRadius: 12,
+                              background: "rgba(255,255,255,0.03)",
+                              border: "1px solid rgba(255,255,255,0.07)",
+                              display: "flex",
+                              flexWrap: "wrap",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              gap: 10,
+                            }}
+                          >
+                            <div style={{ minWidth: 180, flex: 1 }}>
+                              <div style={{ fontWeight: 600, fontSize: "0.9rem" }}>
+                                {reqItem.track_name}
+                              </div>
+                              <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)" }}>
+                                {reqItem.artist_name} • Oy: {reqItem.score ?? 0}
+                                {reqItem.requester_name ? ` • ${reqItem.requester_name}` : ""}
+                              </div>
+                            </div>
+
+                            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+                              {DJ_REACTIONS.map((rx) => {
+                                const IconComp = rx.icon;
+                                const isSelected = activeReaction === rx.key;
+
+                                return (
+                                  <button
+                                    key={rx.key}
+                                    type="button"
+                                    className="dj-btn dj-btn-secondary"
+                                    disabled={busy}
+                                    onClick={() => handleSetDjReaction(reqItem, rx.key)}
+                                    style={{
+                                      padding: "6px 10px",
+                                      fontSize: "0.78rem",
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: 5,
+                                      borderColor: isSelected ? "rgba(192,132,252,0.75)" : undefined,
+                                      background: isSelected ? "rgba(168,85,247,0.22)" : undefined,
+                                      color: isSelected ? "#f3e8ff" : undefined,
+                                    }}
+                                  >
+                                    <IconComp size={13} />
+                                    {rx.label}
+                                  </button>
+                                );
+                              })}
+
+                              <button
+                                type="button"
+                                className="dj-btn dj-btn-secondary"
+                                disabled={busy}
+                                onClick={() => handleRemoveSongRequest(reqItem.id, reqItem.track_name)}
+                                style={{
+                                  padding: "6px 10px",
+                                  fontSize: "0.78rem",
+                                  color: "#fda4af",
+                                  borderColor: "rgba(244,63,94,0.3)",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: 4,
+                                }}
+                              >
+                                <Trash2 size={13} />
+                                Listeden Çıkar
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
 
                 {isEditing && (
                   <form

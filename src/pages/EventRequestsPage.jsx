@@ -1,17 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import {
-  ChevronUp,
-  ChevronDown,
-  Music,
-  Plus,
-  Radio,
-  ArrowLeft,
-  Disc3,
-} from "lucide-react";
+import { ChevronUp, ChevronDown, Music, Plus, Radio, ArrowLeft } from "lucide-react";
 import { supabase } from "../lib/supabase";
+import EventHeader from "../components/EventHeader";
 
 const VOTER_TOKEN_KEY = "parti_istek_voter_token_v1";
+
+const DJ_REACTION_META = {
+  liked: { label: "Beğendim", color: "#6ee7b7", bg: "rgba(16,185,129,0.14)" },
+  disliked: { label: "Beğenmedim", color: "#fda4af", bg: "rgba(244,63,94,0.14)" },
+  surprised: { label: "Şaşırdım", color: "#fde047", bg: "rgba(250,204,21,0.14)" },
+};
 
 function getVoterToken() {
   try {
@@ -30,15 +29,16 @@ function getVoterToken() {
 }
 
 function getArtworkSrc(item) {
-  const raw =
-    item?.artwork_url ||
-    item?.cover_url ||
-    item?.artworkUrl ||
-    "";
+  const raw = item?.artwork_url || item?.cover_url || item?.artworkUrl || "";
   return typeof raw === "string" ? raw.trim() : "";
 }
 
-function TrackArtwork({ src, alt, size = 44, radius = 8, iconSize = 18 }) {
+function getDjReaction(item) {
+  const key = item?.dj_reaction || item?.djReaction || "";
+  return DJ_REACTION_META[key] ? key : null;
+}
+
+function TrackArtwork({ src, alt, size = 42, radius = 8, iconSize = 17 }) {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -93,7 +93,6 @@ export default function EventRequestsPage() {
   const [eventInfo, setEventInfo] = useState(null);
   const [initialLoading, setInitialLoading] = useState(true);
   const [eventNotFound, setEventNotFound] = useState(false);
-  const [eventCoverFailed, setEventCoverFailed] = useState(false);
 
   const [requests, setRequests] = useState([]);
   const [userVotes, setUserVotes] = useState({});
@@ -147,7 +146,6 @@ export default function EventRequestsPage() {
     async function loadInitial() {
       setInitialLoading(true);
       setEventNotFound(false);
-      setEventCoverFailed(false);
       setError("");
 
       const { data: evData, error: evErr } = await supabase
@@ -331,133 +329,48 @@ export default function EventRequestsPage() {
     );
   }
 
-  const showEventCover = Boolean(eventInfo.cover_image_url) && !eventCoverFailed;
-
   return (
     <div className="page-shell" style={shellStyle}>
-      <header
-        className="dj-card"
-        style={{
-          padding: 14,
-          marginBottom: 12,
-          display: "grid",
-          gap: 12,
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
-          {showEventCover ? (
-            <img
-              src={eventInfo.cover_image_url}
-              alt={eventInfo.title}
-              onError={() => setEventCoverFailed(true)}
-              style={{
-                width: 56,
-                height: 56,
-                borderRadius: 12,
-                objectFit: "cover",
-                flexShrink: 0,
-                border: "1px solid rgba(255,255,255,0.12)",
-              }}
-            />
-          ) : (
-            <div
-              style={{
-                width: 56,
-                height: 56,
-                borderRadius: 12,
-                background: "rgba(192,132,252,0.12)",
-                border: "1px solid rgba(192,132,252,0.25)",
-                display: "grid",
-                placeItems: "center",
-                flexShrink: 0,
-              }}
-            >
-              <Disc3 size={26} color="#c084fc" />
-            </div>
-          )}
-
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <h1
-              style={{
-                margin: 0,
-                fontSize: "1.18rem",
-                lineHeight: 1.25,
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-              }}
-            >
-              {eventInfo.title}
-            </h1>
-            {eventInfo.description && (
-              <p
-                style={{
-                  margin: "4px 0 0",
-                  fontSize: "0.82rem",
-                  color: "var(--text-secondary)",
-                  lineHeight: 1.35,
-                  display: "-webkit-box",
-                  WebkitLineClamp: 2,
-                  WebkitBoxOrient: "vertical",
-                  overflow: "hidden",
-                }}
-              >
-                {eventInfo.description}
-              </p>
-            )}
-          </div>
+      <EventHeader eventInfo={eventInfo}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <Radio size={14} color={eventInfo.is_requests_open ? "#6ee7b7" : "#fda4af"} />
+          <span
+            className="font-mono-num"
+            style={{
+              fontSize: "0.72rem",
+              fontWeight: 700,
+              padding: "3px 8px",
+              borderRadius: 999,
+              background: eventInfo.is_requests_open
+                ? "rgba(16,185,129,0.14)"
+                : "rgba(244,63,94,0.14)",
+              color: eventInfo.is_requests_open ? "#6ee7b7" : "#fda4af",
+            }}
+          >
+            {eventInfo.is_requests_open ? "İSTEKLER AÇIK" : "İSTEKLER KAPALI"}
+          </span>
         </div>
 
-        <div
-          style={{
-            paddingTop: 10,
-            borderTop: "1px solid rgba(255,255,255,0.07)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 10,
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <Radio size={14} color={eventInfo.is_requests_open ? "#6ee7b7" : "#fda4af"} />
-            <span
-              className="font-mono-num"
-              style={{
-                fontSize: "0.72rem",
-                fontWeight: 700,
-                padding: "3px 8px",
-                borderRadius: 999,
-                background: eventInfo.is_requests_open
-                  ? "rgba(16,185,129,0.14)"
-                  : "rgba(244,63,94,0.14)",
-                color: eventInfo.is_requests_open ? "#6ee7b7" : "#fda4af",
-              }}
-            >
-              {eventInfo.is_requests_open ? "İSTEKLER AÇIK" : "İSTEKLER KAPALI"}
-            </span>
-          </div>
-
-          {eventInfo.is_requests_open && (
-            <Link
-              to={`/e/${slug}/iste`}
-              className="dj-btn dj-btn-primary"
-              style={{
-                textDecoration: "none",
-                height: 38,
-                padding: "0 14px",
-                fontSize: "0.84rem",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 6,
-                flexShrink: 0,
-              }}
-            >
-              <Plus size={16} />
-              Yeni Şarkı İste
-            </Link>
-          )}
-        </div>
-      </header>
+        {eventInfo.is_requests_open && (
+          <Link
+            to={`/e/${slug}/iste`}
+            className="dj-btn dj-btn-primary"
+            style={{
+              textDecoration: "none",
+              height: 38,
+              padding: "0 14px",
+              fontSize: "0.84rem",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              flexShrink: 0,
+            }}
+          >
+            <Plus size={16} />
+            Yeni Şarkı İste
+          </Link>
+        )}
+      </EventHeader>
 
       {error && (
         <div
@@ -507,6 +420,8 @@ export default function EventRequestsPage() {
             const myVote = userVotes[item.id] || 0;
             const isBusy = votingId === item.id;
             const artworkSrc = getArtworkSrc(item);
+            const reactionKey = getDjReaction(item);
+            const reactionMeta = reactionKey ? DJ_REACTION_META[reactionKey] : null;
 
             return (
               <div
@@ -523,9 +438,9 @@ export default function EventRequestsPage() {
                 <TrackArtwork
                   src={artworkSrc}
                   alt={item.track_name}
-                  size={44}
+                  size={42}
                   radius={8}
-                  iconSize={18}
+                  iconSize={17}
                 />
 
                 <div style={{ flex: 1, minWidth: 0 }}>
@@ -543,15 +458,41 @@ export default function EventRequestsPage() {
                   </div>
                   <div
                     style={{
-                      fontSize: "0.76rem",
-                      color: "var(--text-secondary)",
-                      whiteSpace: "nowrap",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 6,
                       marginTop: 2,
+                      minWidth: 0,
                     }}
                   >
-                    {item.artist_name}
+                    <span
+                      style={{
+                        fontSize: "0.76rem",
+                        color: "var(--text-secondary)",
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                      }}
+                    >
+                      {item.artist_name}
+                    </span>
+
+                    {reactionMeta && (
+                      <span
+                        style={{
+                          fontSize: "0.68rem",
+                          fontWeight: 600,
+                          padding: "1px 6px",
+                          borderRadius: 999,
+                          background: reactionMeta.bg,
+                          color: reactionMeta.color,
+                          whiteSpace: "nowrap",
+                          flexShrink: 0,
+                        }}
+                      >
+                        DJ: {reactionMeta.label}
+                      </span>
+                    )}
                   </div>
                 </div>
 

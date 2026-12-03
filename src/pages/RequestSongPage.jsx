@@ -12,6 +12,7 @@ import {
   Send,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
+import EventHeader from "../components/EventHeader";
 
 const SEARCH_FUNCTION_ENDPOINT =
   "https://jnenwjhmkzlioanxhojo.supabase.co/functions/v1/search-tracks";
@@ -128,7 +129,7 @@ export default function RequestSongPage() {
 
       const { data, error } = await supabase
         .from("events")
-        .select("id, title, slug, is_requests_open")
+        .select("*")
         .eq("slug", slug)
         .maybeSingle();
 
@@ -213,19 +214,22 @@ export default function RequestSongPage() {
   }
 
   async function insertSongRequest(track) {
+    const trimmedNote = requesterName.trim() || null;
+
     let payload = {
       event_id: eventInfo.id,
       track_name: track.track_name,
       artist_name: track.artist_name,
-      album_name: track.album_name || null,
       artwork_url: track.artwork_url || null,
       preview_url: track.preview_url || null,
+      album_name: track.album_name || null,
       spotify_track_id: track.spotify_track_id || null,
-      requester_name: requesterName.trim() || null,
+      requester_name: trimmedNote,
+      message: trimmedNote,
       score: 1,
     };
 
-    for (let attempt = 0; attempt < 6; attempt += 1) {
+    for (let attempt = 0; attempt < 8; attempt += 1) {
       const { data, error } = await supabase
         .from("song_requests")
         .insert(payload)
@@ -330,45 +334,34 @@ export default function RequestSongPage() {
 
   return (
     <div className="page-shell" style={shellStyle}>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 10,
-          marginBottom: 14,
-        }}
-      >
+      <EventHeader eventInfo={eventInfo}>
         <Link
           to={`/e/${slug}`}
           className="dj-btn dj-btn-secondary"
           style={{
             textDecoration: "none",
-            height: 38,
+            height: 36,
             padding: "0 12px",
             display: "inline-flex",
             alignItems: "center",
             gap: 6,
-            fontSize: "0.85rem",
+            fontSize: "0.84rem",
           }}
         >
-          <ArrowLeft size={16} />
-          İstek Listesi
+          <ArrowLeft size={15} />
+          İstek Listesine Dön
         </Link>
 
         <span
+          className="font-mono-num"
           style={{
-            fontSize: "0.84rem",
+            fontSize: "0.72rem",
             color: "var(--text-secondary)",
-            whiteSpace: "nowrap",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            maxWidth: "60%",
           }}
         >
-          {eventInfo.title}
+          YENİ İSTEK
         </span>
-      </div>
+      </EventHeader>
 
       <section className="dj-card" style={{ padding: 14, marginBottom: 14 }}>
         <div style={{ position: "relative", width: "100%" }}>
@@ -376,7 +369,7 @@ export default function RequestSongPage() {
             className="dj-input"
             type="text"
             autoFocus
-            placeholder="Şarkı veya sanatçı ara (örn: Rakkas, Gir Kanıma)..."
+            placeholder="Şarkı veya sanatçı ara..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             style={{
@@ -580,7 +573,7 @@ export default function RequestSongPage() {
                       <input
                         className="dj-input"
                         type="text"
-                        placeholder="Adın veya masan (opsiyonel)"
+                        placeholder="Adın veya Mesajın (Opsiyonel)"
                         value={requesterName}
                         onChange={(e) => setRequesterName(e.target.value)}
                         style={{
