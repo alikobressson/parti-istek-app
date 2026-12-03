@@ -6,6 +6,45 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
 };
 
+function mapItunesResults(results: unknown[]) {
+  return (Array.isArray(results) ? results : []).map((raw) => {
+    const item = (raw || {}) as {
+      trackId?: number;
+      trackName?: string;
+      artistName?: string;
+      collectionName?: string;
+      artworkUrl100?: string;
+      previewUrl?: string;
+    };
+    return {
+      spotify_track_id: item.trackId ? String(item.trackId) : null,
+      track_name: item.trackName || "Bilinmeyen Parça",
+      artist_name: item.artistName || "Bilinmeyen Sanatçı",
+      album_name: item.collectionName || "",
+      artwork_url: item.artworkUrl100 || "",
+      preview_url: item.previewUrl || null,
+    };
+  });
+}
+
+async function fetchItunes(term: string, country?: string) {
+  const url = new URL("https://itunes.apple.com/search");
+  url.searchParams.set("term", term);
+  url.searchParams.set("media", "music");
+  url.searchParams.set("entity", "song");
+  url.searchParams.set("limit", "15");
+  if (country) {
+    url.searchParams.set("country", country);
+  }
+
+  const res = await fetch(url.toString());
+  if (!res.ok) {
+    throw new Error(`iTunes yanıt vermedi (${res.status})`);
+  }
+  const data = await res.json();
+  return mapItunesResults(data?.results || []);
+}
+
 serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -31,41 +70,10 @@ serve(async (req: Request) => {
       });
     }
 
-    const itunesUrl = new URL("https://itunes.apple.com/search");
-    itunesUrl.searchParams.set("term", q);
-    itunesUrl.searchParams.set("media", "music");
-    itunesUrl.searchParams.set("entity", "song");
-    itunesUrl.searchParams.set("limit", "10");
-
-    const res = await fetch(itunesUrl.toString());
-    if (!res.ok) {
-      return new Response(
-        JSON.stringify({ error: `iTunes yanıt vermedi (${res.status})`, tracks: [] }),
-        {
-          status: 502,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        }
-      );
+    let tracks = await fetchItunes(q, "TR");
+    if (tracks.length === 0) {
+      tracks = await fetchItunes(q);
     }
-
-    const data = await res.json();
-    const tracks = (data?.results || []).map(
-      (item: {
-        trackId?: number;
-        trackName?: string;
-        artistName?: string;
-        collectionName?: string;
-        artworkUrl100?: string;
-        previewUrl?: string;
-      }) => ({
-        spotify_track_id: item.trackId ? String(item.trackId) : null,
-        track_name: item.trackName || "Bilinmeyen Parça",
-        artist_name: item.artistName || "Bilinmeyen Sanatçı",
-        album_name: item.collectionName || "",
-        artwork_url: item.artworkUrl100 || "",
-        preview_url: item.previewUrl || null,
-      })
-    );
 
     return new Response(JSON.stringify({ tracks }), {
       status: 200,
