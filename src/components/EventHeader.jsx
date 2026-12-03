@@ -43,6 +43,7 @@ function CountdownUnit({ value, label, accent = false }) {
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
+        justifyContent: "center",
         gap: 3,
       }}
     >
@@ -84,8 +85,8 @@ function UnitSeparator() {
         fontSize: "clamp(1.15rem, 4.6vw, 1.52rem)",
         lineHeight: 1,
         opacity: 0.5,
-        alignSelf: "flex-start",
-        marginTop: 1,
+        alignSelf: "center",
+        marginBottom: 12,
       }}
     >
       :
@@ -214,7 +215,7 @@ export default function EventHeader({ eventInfo, children }) {
                 style={{
                   minHeight: 44,
                   display: "inline-flex",
-                  alignItems: "flex-start",
+                  alignItems: "center",
                   gap: 6,
                   fontStyle: "normal",
                   whiteSpace: "nowrap",
