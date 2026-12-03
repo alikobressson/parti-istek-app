@@ -7,8 +7,6 @@ import {
   Share2,
   Copy,
   Check,
-  Music,
-  ListMusic,
   Calendar,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
@@ -67,31 +65,25 @@ export default function EventPosterPage() {
     };
   }, [slug]);
 
-  const posterUrl = useMemo(() => {
+  const eventPageUrl = useMemo(() => {
     if (typeof window === "undefined" || !slug) return "";
-    return `${window.location.origin}/e/${slug}/afis`;
+    return `${window.location.origin}/e/${slug}`;
   }, [slug]);
 
-  const requestsUrl = `/e/${slug}`;
-  const requestSongUrl = `/e/${slug}/iste`;
   const dateLabel = formatPosterDate(eventInfo?.starts_at);
 
   const whatsappShareHref = useMemo(() => {
     const title = eventInfo?.title || "Ofis Partisi";
-    const timePart = dateLabel ? ` (${dateLabel})` : "";
-    const text = `${title}${timePart} için şarkı istek ve oylama afişi: ${posterUrl}`;
+    const timePart = dateLabel ? ` • ${dateLabel}` : "";
+    const text = `🎶 ${title}${timePart}\nŞarkını iste ve oy ver:\n${eventPageUrl}`;
     return `https://wa.me/?text=${encodeURIComponent(text)}`;
-  }, [eventInfo?.title, dateLabel, posterUrl]);
+  }, [eventInfo?.title, dateLabel, eventPageUrl]);
 
-  function handleCopyPosterLink() {
-    if (!posterUrl) return;
-    navigator.clipboard?.writeText(posterUrl);
+  function handleCopyLink() {
+    if (!eventPageUrl) return;
+    navigator.clipboard?.writeText(eventPageUrl);
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
-  }
-
-  function handlePrint() {
-    window.print();
   }
 
   if (loading) {
@@ -146,7 +138,7 @@ export default function EventPosterPage() {
         }
       `}</style>
 
-      {/* ÜST AKSİYON ÇUBUĞU: PAYLAŞ, KOPYALA, YAZDIR */}
+      {/* ÜST AKSİYON ÇUBUĞU */}
       <div
         className="no-print"
         style={{
@@ -159,7 +151,7 @@ export default function EventPosterPage() {
         }}
       >
         <Link
-          to={requestsUrl}
+          to={`/e/${slug}`}
           className="dj-btn dj-btn-secondary"
           style={{
             textDecoration: "none",
@@ -202,7 +194,7 @@ export default function EventPosterPage() {
           <button
             type="button"
             className="dj-btn dj-btn-secondary"
-            onClick={handleCopyPosterLink}
+            onClick={handleCopyLink}
             style={{
               height: 38,
               padding: "0 12px",
@@ -219,7 +211,7 @@ export default function EventPosterPage() {
           <button
             type="button"
             className="dj-btn dj-btn-secondary"
-            onClick={handlePrint}
+            onClick={() => window.print()}
             style={{
               height: 38,
               padding: "0 12px",
@@ -235,11 +227,11 @@ export default function EventPosterPage() {
         </div>
       </div>
 
-      {/* DİJİTAL VE BASKIYA UYGUN AFİŞ KARTI */}
+      {/* BASKI AFİŞ KARTI */}
       <section
         className="dj-card poster-sheet"
         style={{
-          padding: "26px 22px",
+          padding: "28px 22px",
           textAlign: "center",
           display: "grid",
           gap: 18,
@@ -254,8 +246,8 @@ export default function EventPosterPage() {
               src={eventInfo.cover_image_url}
               alt={eventInfo.title}
               style={{
-                width: 84,
-                height: 84,
+                width: 92,
+                height: 92,
                 borderRadius: 18,
                 objectFit: "cover",
                 border: "1px solid rgba(255,255,255,0.14)",
@@ -281,7 +273,7 @@ export default function EventPosterPage() {
                 display: "inline-flex",
                 alignItems: "center",
                 gap: 6,
-                fontSize: "0.98rem",
+                fontSize: "1rem",
                 fontWeight: 600,
                 color: "#e9d5ff",
               }}
@@ -316,68 +308,16 @@ export default function EventPosterPage() {
             boxShadow: "0 12px 30px rgba(0,0,0,0.28)",
           }}
         >
-          <QRCodeCanvas value={posterUrl || requestsUrl} size={200} />
+          <QRCodeCanvas value={eventPageUrl || `/e/${slug}`} size={210} />
         </div>
 
         <div style={{ display: "grid", gap: 4 }}>
-          <div style={{ fontWeight: 700, fontSize: "1rem" }}>
-            Karekod okut veya aşağıdaki bağlantılara tıkla
+          <div style={{ fontWeight: 700, fontSize: "1.02rem" }}>
+            Karekod okut, şarkını iste ve oyla!
           </div>
           <div className="poster-muted" style={{ fontSize: "0.84rem", color: "var(--text-secondary)" }}>
-            Favori şarkını iste, listedeki şarkılara oy ver ve geceyi birlikte yönlendir.
+            {eventPageUrl}
           </div>
-        </div>
-
-        {/* TELEFONDAN TIKLANABİLİR DOĞRUDAN LİNKLER */}
-        <div
-          className="no-print"
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            justifyContent: "center",
-            gap: 10,
-            paddingTop: 4,
-          }}
-        >
-          <Link
-            to={requestsUrl}
-            className="dj-btn dj-btn-secondary"
-            style={{
-              textDecoration: "none",
-              height: 42,
-              padding: "0 16px",
-              fontSize: "0.9rem",
-              fontWeight: 700,
-              borderRadius: 12,
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 8,
-            }}
-          >
-            <ListMusic size={17} />
-            İstek Listesine Git
-          </Link>
-
-          {eventInfo.is_requests_open !== false && (
-            <Link
-              to={requestSongUrl}
-              className="dj-btn dj-btn-primary"
-              style={{
-                textDecoration: "none",
-                height: 42,
-                padding: "0 18px",
-                fontSize: "0.9rem",
-                fontWeight: 700,
-                borderRadius: 12,
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 8,
-              }}
-            >
-              <Music size={17} />
-              Yeni Şarkı İste
-            </Link>
-          )}
         </div>
       </section>
     </div>
