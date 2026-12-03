@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -10,12 +10,43 @@ import {
   Plus,
   X,
   Send,
+  ThumbsUp,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import EventHeader from "../components/EventHeader";
 
 const SEARCH_FUNCTION_ENDPOINT =
   "https://jnenwjhmkzlioanxhojo.supabase.co/functions/v1/search-tracks";
+
+function normalizeText(value) {
+  return String(value || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+}
+
+function findExistingRequest(existingList, track) {
+  if (!Array.isArray(existingList) || existingList.length === 0 || !track) {
+    return null;
+  }
+
+  const targetTrackId = String(track.spotify_track_id || "").trim();
+  const targetName = normalizeText(track.track_name);
+  const targetArtist = normalizeText(track.artist_name);
+
+  return (
+    existingList.find((row) => {
+      const rowTrackId = String(row.spotify_track_id || "").trim();
+      if (targetTrackId && rowTrackId && targetTrackId === rowTrackId) {
+        return true;
+      }
+      return (
+        normalizeText(row.track_name) === targetName &&
+        normalizeText(row.artist_name) === targetArtist
+      );
+    }) || null
+  );
+}
 
 function mapItunesItems(results) {
   return (Array.isArray(results) ? results : []).map((item) => ({
@@ -95,6 +126,7 @@ export default function RequestSongPage() {
   const navigate = useNavigate();
 
   const [eventInfo, setEventInfo] = useState(null);
+  const [existingRequests, setExistingRequests] = useState([]);
   const [loadingEvent, setLoadingEvent] = useState(true);
   const [notFound, setNotFound] = useState(false);
 
@@ -123,7 +155,7 @@ export default function RequestSongPage() {
   useEffect(() => {
     let active = true;
 
-    async function fetchEvent() {
+    async function fetchEventAndExisting() {
       setLoadingEvent(true);
       setNotFound(false);
 
@@ -142,10 +174,18 @@ export default function RequestSongPage() {
       }
 
       setEventInfo(data);
+
+      const { data: reqRows } = await supabase
+        .from("song_requests")
+        .select("id, track_name, artist_name, spotify_track_id, score")
+        .eq("event_id", data.id);
+
+      if (!active) return;
+      setExistingRequests(reqRows || []);
       setLoadingEvent(false);
     }
 
-    if (slug) fetchEvent();
+    if (slug) fetchEventAndExisting();
     return () => {
       active = false;
     };
@@ -186,6 +226,18 @@ export default function RequestSongPage() {
       clearTimeout(timer);
     };
   }, [searchQuery]);
+
+  const existingByKey = useMemo(() => {
+    const map = new Map();
+    results.forEach((track, idx) => {
+      const key = getTrackUniqueKey(track, idx);
+      const found = findExistingRequest(existingRequests, track);
+      if (found) {
+        map.set(key, found);
+      }
+    });
+    return map;
+  }, [results, existingRequests]);
 
   function handleSelectTrack(key) {
     setSubmitError("");
@@ -254,10 +306,17 @@ export default function RequestSongPage() {
     return { data: null, error: "Veritabanı şeması ile kayıt eşleştirilemedi." };
   }
 
-  async function handleConfirmAdd(e, track) {
+  async function handleConfirmAdd(e, track, duplicateItem) {
     e.preventDefault();
     e.stopPropagation();
     if (!eventInfo || !track || submitting) return;
+
+    if (duplicateItem) {
+      setSubmitError(
+        "Bu şarkı zaten listede var; istek listesine geçip oy vererek destekleyebilirsin."
+      );
+      return;
+    }
 
     if (!eventInfo.is_requests_open) {
       setSubmitError("Bu etkinlik için şarkı istekleri kapatılmış.");
@@ -444,6 +503,7 @@ export default function RequestSongPage() {
             const key = getTrackUniqueKey(track, idx);
             const isSelected = selectedTrackKey === key;
             const isPlaying = playingKey === key;
+            const duplicateItem = existingByKey.get(key) || null;
 
             return (
               <Fragment key={key}>
@@ -511,15 +571,40 @@ export default function RequestSongPage() {
                     </div>
                     <div
                       style={{
-                        fontSize: "0.78rem",
-                        color: "var(--text-secondary)",
-                        whiteSpace: "nowrap",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 6,
                         marginTop: 2,
+                        minWidth: 0,
                       }}
                     >
-                      {track.artist_name}
+                      <span
+                        style={{
+                          fontSize: "0.78rem",
+                          color: "var(--text-secondary)",
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                        }}
+                      >
+                        {track.artist_name}
+                      </span>
+                      {duplicateItem && (
+                        <span
+                          style={{
+                            fontSize: "0.68rem",
+                            fontWeight: 600,
+                            padding: "1px 6px",
+                            borderRadius: 999,
+                            background: "rgba(192,132,252,0.16)",
+                            color: "#e9d5ff",
+                            whiteSpace: "nowrap",
+                            flexShrink: 0,
+                          }}
+                        >
+                          Listede ({duplicateItem.score ?? 0} oy)
+                        </span>
+                      )}
                     </div>
                   </div>
 
@@ -557,52 +642,91 @@ export default function RequestSongPage() {
 
                 {isSelected && (
                   <form
-                    onSubmit={(e) => handleConfirmAdd(e, track)}
+                    onSubmit={(e) => handleConfirmAdd(e, track, duplicateItem)}
                     onClick={(e) => e.stopPropagation()}
                     className="dj-card"
                     style={{
                       padding: "10px 12px",
                       marginTop: -4,
-                      background: "rgba(168,85,247,0.08)",
-                      borderColor: "rgba(192,132,252,0.5)",
+                      background: duplicateItem
+                        ? "rgba(250,204,21,0.08)"
+                        : "rgba(168,85,247,0.08)",
+                      borderColor: duplicateItem
+                        ? "rgba(250,204,21,0.45)"
+                        : "rgba(192,132,252,0.5)",
                       display: "grid",
                       gap: 8,
                     }}
                   >
-                    <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                      <input
-                        className="dj-input"
-                        type="text"
-                        placeholder="Adın veya Mesajın (Opsiyonel)"
-                        value={requesterName}
-                        onChange={(e) => setRequesterName(e.target.value)}
+                    {duplicateItem ? (
+                      <div
                         style={{
-                          flex: 1,
-                          minWidth: 0,
-                          fontSize: "15px",
-                          height: 40,
-                          padding: "0 10px",
-                        }}
-                      />
-                      <button
-                        type="submit"
-                        className="dj-btn dj-btn-primary"
-                        disabled={submitting}
-                        style={{
-                          height: 40,
-                          padding: "0 14px",
-                          fontSize: "0.84rem",
-                          display: "inline-flex",
+                          display: "flex",
+                          flexWrap: "wrap",
                           alignItems: "center",
-                          gap: 6,
-                          whiteSpace: "nowrap",
-                          flexShrink: 0,
+                          justifyContent: "space-between",
+                          gap: 8,
                         }}
                       >
-                        <Send size={14} />
-                        {submitting ? "Gönderiliyor..." : "İsteği Gönder"}
-                      </button>
-                    </div>
+                        <div style={{ fontSize: "0.84rem", color: "#fde047", lineHeight: 1.35 }}>
+                          Bu şarkı zaten listede var; oy vererek destekleyebilirsin.
+                        </div>
+                        <Link
+                          to={`/e/${slug}`}
+                          className="dj-btn dj-btn-secondary"
+                          style={{
+                            textDecoration: "none",
+                            height: 36,
+                            padding: "0 12px",
+                            fontSize: "0.8rem",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 5,
+                            color: "#f3e8ff",
+                            borderColor: "rgba(192,132,252,0.5)",
+                            flexShrink: 0,
+                          }}
+                        >
+                          <ThumbsUp size={13} />
+                          Listeye Git & Oy Ver
+                        </Link>
+                      </div>
+                    ) : (
+                      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                        <input
+                          className="dj-input"
+                          type="text"
+                          placeholder="Adın veya Mesajın (Opsiyonel)"
+                          value={requesterName}
+                          onChange={(e) => setRequesterName(e.target.value)}
+                          style={{
+                            flex: 1,
+                            minWidth: 0,
+                            fontSize: "15px",
+                            height: 40,
+                            padding: "0 10px",
+                          }}
+                        />
+                        <button
+                          type="submit"
+                          className="dj-btn dj-btn-primary"
+                          disabled={submitting}
+                          style={{
+                            height: 40,
+                            padding: "0 14px",
+                            fontSize: "0.84rem",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 6,
+                            whiteSpace: "nowrap",
+                            flexShrink: 0,
+                          }}
+                        >
+                          <Send size={14} />
+                          {submitting ? "Gönderiliyor..." : "İsteği Gönder"}
+                        </button>
+                      </div>
+                    )}
 
                     {submitError && (
                       <div style={{ color: "#fda4af", fontSize: "0.8rem" }}>
