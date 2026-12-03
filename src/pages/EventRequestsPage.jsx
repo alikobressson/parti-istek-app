@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { ArrowUp, ArrowDown, Music, Plus, Radio, ArrowLeft } from "lucide-react";
+import { ArrowUp, ArrowDown, Music, Plus, Radio, ArrowLeft, Crown, Flame } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import EventHeader from "../components/EventHeader";
 
@@ -50,7 +50,7 @@ function computeNextScore(row, delta) {
   return currentScore + delta;
 }
 
-function TrackArtwork({ src, alt, size = 42, radius = 8, iconSize = 17 }) {
+function TrackArtwork({ src, alt, size = 42, radius = 8, iconSize = 17, highlight = false }) {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -64,12 +64,14 @@ function TrackArtwork({ src, alt, size = 42, radius = 8, iconSize = 17 }) {
           width: size,
           height: size,
           borderRadius: radius,
-          background: "rgba(255,255,255,0.06)",
-          border: "1px solid rgba(255,255,255,0.08)",
+          background: highlight ? "rgba(192,132,252,0.14)" : "rgba(255,255,255,0.06)",
+          border: highlight
+            ? "1px solid rgba(192,132,252,0.38)"
+            : "1px solid rgba(255,255,255,0.08)",
           display: "grid",
           placeItems: "center",
           flexShrink: 0,
-          color: "var(--text-secondary)",
+          color: highlight ? "#e9d5ff" : "var(--text-secondary)",
         }}
       >
         <Music size={iconSize} />
@@ -91,9 +93,74 @@ function TrackArtwork({ src, alt, size = 42, radius = 8, iconSize = 17 }) {
         objectFit: "cover",
         display: "block",
         flexShrink: 0,
-        border: "1px solid rgba(255,255,255,0.1)",
+        border: highlight
+          ? "1px solid rgba(192,132,252,0.45)"
+          : "1px solid rgba(255,255,255,0.1)",
+        boxShadow: highlight ? "0 6px 18px rgba(0,0,0,0.35)" : "none",
       }}
     />
+  );
+}
+
+function VoteControls({ item, myVote, isBusy, onVote, large = false }) {
+  const btnSize = large ? 36 : 32;
+  const iconSize = large ? 18 : 17;
+
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: large ? 6 : 4, flexShrink: 0 }}>
+      <button
+        type="button"
+        className="dj-btn dj-btn-secondary"
+        style={{
+          width: btnSize,
+          height: btnSize,
+          padding: 0,
+          display: "grid",
+          placeItems: "center",
+          borderColor: myVote === 1 ? "rgba(34,197,94,0.85)" : "rgba(34,197,94,0.32)",
+          background: myVote === 1 ? "rgba(34,197,94,0.22)" : "rgba(34,197,94,0.07)",
+          color: "#4ade80",
+        }}
+        disabled={isBusy}
+        onClick={() => onVote(item.id, 1)}
+        aria-label="Yukarı oy"
+      >
+        <ArrowUp size={iconSize} strokeWidth={2.5} />
+      </button>
+
+      <span
+        className="font-mono-num"
+        style={{
+          minWidth: large ? 32 : 26,
+          textAlign: "center",
+          fontWeight: 800,
+          fontSize: large ? "1rem" : "0.88rem",
+          color: (item.score ?? 0) > 0 ? "#f3e8ff" : "var(--text-secondary)",
+        }}
+      >
+        {item.score ?? 0}
+      </span>
+
+      <button
+        type="button"
+        className="dj-btn dj-btn-secondary"
+        style={{
+          width: btnSize,
+          height: btnSize,
+          padding: 0,
+          display: "grid",
+          placeItems: "center",
+          borderColor: myVote === -1 ? "rgba(239,68,68,0.85)" : "rgba(239,68,68,0.32)",
+          background: myVote === -1 ? "rgba(239,68,68,0.22)" : "rgba(239,68,68,0.07)",
+          color: "#f87171",
+        }}
+        disabled={isBusy}
+        onClick={() => onVote(item.id, -1)}
+        aria-label="Aşağı oy"
+      >
+        <ArrowDown size={iconSize} strokeWidth={2.5} />
+      </button>
+    </div>
   );
 }
 
@@ -372,6 +439,9 @@ export default function EventRequestsPage() {
     });
   }, [requests]);
 
+  const topFiveRequests = useMemo(() => sortedRequests.slice(0, 5), [sortedRequests]);
+  const remainingRequests = useMemo(() => sortedRequests.slice(5), [sortedRequests]);
+
   const shellStyle = {
     width: "100%",
     maxWidth: 640,
@@ -490,160 +560,294 @@ export default function EventRequestsPage() {
         </div>
       )}
 
-      <section style={{ display: "grid", gap: 8 }}>
-        {sortedRequests.length === 0 ? (
-          <div
+      {sortedRequests.length === 0 ? (
+        <div
+          className="dj-card"
+          style={{
+            padding: 20,
+            textAlign: "center",
+            color: "var(--text-secondary)",
+            fontSize: "0.9rem",
+          }}
+        >
+          Henüz şarkı isteği yok.
+        </div>
+      ) : (
+        <div style={{ display: "grid", gap: 14 }}>
+          {/* TOP 5 CANLI SAHNE VİTRİNİ */}
+          <section
             className="dj-card"
             style={{
-              padding: 20,
-              textAlign: "center",
-              color: "var(--text-secondary)",
-              fontSize: "0.9rem",
+              padding: "12px 12px 14px",
+              background:
+                "linear-gradient(160deg, rgba(168,85,247,0.16) 0%, rgba(15,23,42,0.88) 55%, rgba(236,72,153,0.1) 100%)",
+              borderColor: "rgba(192,132,252,0.38)",
+              boxShadow: "0 12px 32px rgba(0,0,0,0.35)",
             }}
           >
-            Henüz şarkı isteği yok.
-          </div>
-        ) : (
-          sortedRequests.map((item) => {
-            const myVote = userVotes[item.id] || 0;
-            const isBusy = votingIds.has(item.id);
-            const artworkSrc = getArtworkSrc(item);
-            const djEmoji = getDjEmoji(item);
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                marginBottom: 10,
+                padding: "0 2px",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <Flame size={15} color="#f59e0b" />
+                <span
+                  className="font-mono-num"
+                  style={{
+                    fontSize: "0.75rem",
+                    fontWeight: 800,
+                    letterSpacing: "0.06em",
+                    color: "#f3e8ff",
+                  }}
+                >
+                  TOP {topFiveRequests.length} • CANLI SAHNE
+                </span>
+              </div>
 
-            return (
-              <div
-                key={item.id}
-                className="dj-card"
-                style={{
-                  padding: "8px 10px",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 10,
-                  minWidth: 0,
-                }}
+              <span
+                className="font-mono-num"
+                style={{ fontSize: "0.7rem", color: "var(--text-secondary)" }}
               >
-                <TrackArtwork
-                  src={artworkSrc}
-                  alt={item.track_name}
-                  size={42}
-                  radius={8}
-                  iconSize={17}
-                />
+                EN ÇOK OY ALANLAR
+              </span>
+            </div>
 
-                <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ display: "grid", gap: 9 }}>
+              {topFiveRequests.map((item, idx) => {
+                const rank = idx + 1;
+                const isFirst = rank === 1;
+                const myVote = userVotes[item.id] || 0;
+                const isBusy = votingIds.has(item.id);
+                const artworkSrc = getArtworkSrc(item);
+                const djEmoji = getDjEmoji(item);
+
+                return (
                   <div
+                    key={item.id}
                     style={{
+                      padding: isFirst ? "11px 12px" : "9px 11px",
+                      borderRadius: 12,
                       display: "flex",
                       alignItems: "center",
-                      gap: 6,
+                      gap: 10,
+                      minWidth: 0,
+                      background: isFirst
+                        ? "linear-gradient(135deg, rgba(250,204,21,0.14), rgba(168,85,247,0.22))"
+                        : "rgba(255,255,255,0.045)",
+                      border: isFirst
+                        ? "1px solid rgba(250,204,21,0.52)"
+                        : "1px solid rgba(192,132,252,0.22)",
+                    }}
+                  >
+                    <div
+                      className="font-mono-num"
+                      style={{
+                        width: isFirst ? 30 : 26,
+                        height: isFirst ? 30 : 26,
+                        borderRadius: 8,
+                        display: "grid",
+                        placeItems: "center",
+                        flexShrink: 0,
+                        fontWeight: 800,
+                        fontSize: isFirst ? "0.84rem" : "0.78rem",
+                        background: isFirst
+                          ? "rgba(250,204,21,0.22)"
+                          : "rgba(192,132,252,0.16)",
+                        color: isFirst ? "#fde047" : "#e9d5ff",
+                        border: isFirst
+                          ? "1px solid rgba(250,204,21,0.45)"
+                          : "1px solid rgba(192,132,252,0.28)",
+                      }}
+                    >
+                      {isFirst ? <Crown size={15} /> : `#${rank}`}
+                    </div>
+
+                    <TrackArtwork
+                      src={artworkSrc}
+                      alt={item.track_name}
+                      size={isFirst ? 58 : 50}
+                      radius={10}
+                      iconSize={20}
+                      highlight
+                    />
+
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 6,
+                          minWidth: 0,
+                        }}
+                      >
+                        <span
+                          style={{
+                            fontWeight: 700,
+                            fontSize: isFirst ? "1rem" : "0.94rem",
+                            lineHeight: 1.25,
+                            whiteSpace: "nowrap",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            color: isFirst ? "#fef9c3" : "inherit",
+                          }}
+                        >
+                          {item.track_name}
+                        </span>
+
+                        {djEmoji && (
+                          <span
+                            title="DJ Yorumu"
+                            aria-label={`DJ yorumu ${djEmoji}`}
+                            style={{
+                              fontSize: isFirst ? "1.1rem" : "1rem",
+                              lineHeight: 1,
+                              flexShrink: 0,
+                            }}
+                          >
+                            {djEmoji}
+                          </span>
+                        )}
+                      </div>
+
+                      <div
+                        style={{
+                          fontSize: isFirst ? "0.82rem" : "0.78rem",
+                          color: "var(--text-secondary)",
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          marginTop: 2,
+                        }}
+                      >
+                        {item.artist_name}
+                      </div>
+                    </div>
+
+                    <VoteControls
+                      item={item}
+                      myVote={myVote}
+                      isBusy={isBusy}
+                      onVote={handleVote}
+                      large
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* 6. ŞARKI VE DEVAMI: MEVCUT KOMPAKT LİSTE */}
+          {remainingRequests.length > 0 && (
+            <section style={{ display: "grid", gap: 8 }}>
+              {remainingRequests.map((item, idx) => {
+                const rank = idx + 6;
+                const myVote = userVotes[item.id] || 0;
+                const isBusy = votingIds.has(item.id);
+                const artworkSrc = getArtworkSrc(item);
+                const djEmoji = getDjEmoji(item);
+
+                return (
+                  <div
+                    key={item.id}
+                    className="dj-card"
+                    style={{
+                      padding: "8px 10px",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 10,
                       minWidth: 0,
                     }}
                   >
                     <span
+                      className="font-mono-num"
                       style={{
-                        fontWeight: 600,
-                        fontSize: "0.9rem",
-                        lineHeight: 1.25,
-                        whiteSpace: "nowrap",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
+                        width: 22,
+                        textAlign: "center",
+                        fontSize: "0.74rem",
+                        color: "var(--text-secondary)",
+                        flexShrink: 0,
                       }}
                     >
-                      {item.track_name}
+                      #{rank}
                     </span>
 
-                    {djEmoji && (
-                      <span
-                        title="DJ Yorumu"
-                        aria-label={`DJ yorumu ${djEmoji}`}
+                    <TrackArtwork
+                      src={artworkSrc}
+                      alt={item.track_name}
+                      size={42}
+                      radius={8}
+                      iconSize={17}
+                    />
+
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div
                         style={{
-                          fontSize: "0.95rem",
-                          lineHeight: 1,
-                          flexShrink: 0,
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 6,
+                          minWidth: 0,
                         }}
                       >
-                        {djEmoji}
-                      </span>
-                    )}
+                        <span
+                          style={{
+                            fontWeight: 600,
+                            fontSize: "0.9rem",
+                            lineHeight: 1.25,
+                            whiteSpace: "nowrap",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                          }}
+                        >
+                          {item.track_name}
+                        </span>
+
+                        {djEmoji && (
+                          <span
+                            title="DJ Yorumu"
+                            aria-label={`DJ yorumu ${djEmoji}`}
+                            style={{
+                              fontSize: "0.95rem",
+                              lineHeight: 1,
+                              flexShrink: 0,
+                            }}
+                          >
+                            {djEmoji}
+                          </span>
+                        )}
+                      </div>
+
+                      <div
+                        style={{
+                          fontSize: "0.76rem",
+                          color: "var(--text-secondary)",
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          marginTop: 2,
+                        }}
+                      >
+                        {item.artist_name}
+                      </div>
+                    </div>
+
+                    <VoteControls
+                      item={item}
+                      myVote={myVote}
+                      isBusy={isBusy}
+                      onVote={handleVote}
+                    />
                   </div>
-
-                  <div
-                    style={{
-                      fontSize: "0.76rem",
-                      color: "var(--text-secondary)",
-                      whiteSpace: "nowrap",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      marginTop: 2,
-                    }}
-                  >
-                    {item.artist_name}
-                  </div>
-                </div>
-
-                <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
-                  <button
-                    type="button"
-                    className="dj-btn dj-btn-secondary"
-                    style={{
-                      width: 32,
-                      height: 32,
-                      padding: 0,
-                      display: "grid",
-                      placeItems: "center",
-                      borderColor:
-                        myVote === 1 ? "rgba(34,197,94,0.75)" : "rgba(34,197,94,0.28)",
-                      background:
-                        myVote === 1 ? "rgba(34,197,94,0.2)" : "rgba(34,197,94,0.06)",
-                      color: "#4ade80",
-                    }}
-                    disabled={isBusy}
-                    onClick={() => handleVote(item.id, 1)}
-                    aria-label="Yukarı oy"
-                  >
-                    <ArrowUp size={17} strokeWidth={2.4} />
-                  </button>
-
-                  <span
-                    className="font-mono-num"
-                    style={{
-                      minWidth: 26,
-                      textAlign: "center",
-                      fontWeight: 700,
-                      fontSize: "0.88rem",
-                      color: (item.score ?? 0) > 0 ? "#e9d5ff" : "var(--text-secondary)",
-                    }}
-                  >
-                    {item.score ?? 0}
-                  </span>
-
-                  <button
-                    type="button"
-                    className="dj-btn dj-btn-secondary"
-                    style={{
-                      width: 32,
-                      height: 32,
-                      padding: 0,
-                      display: "grid",
-                      placeItems: "center",
-                      borderColor:
-                        myVote === -1 ? "rgba(239,68,68,0.75)" : "rgba(239,68,68,0.28)",
-                      background:
-                        myVote === -1 ? "rgba(239,68,68,0.2)" : "rgba(239,68,68,0.06)",
-                      color: "#f87171",
-                    }}
-                    disabled={isBusy}
-                    onClick={() => handleVote(item.id, -1)}
-                    aria-label="Aşağı oy"
-                  >
-                    <ArrowDown size={17} strokeWidth={2.4} />
-                  </button>
-                </div>
-              </div>
-            );
-          })
-        )}
-      </section>
+                );
+              })}
+            </section>
+          )}
+        </div>
+      )}
     </div>
   );
 }
