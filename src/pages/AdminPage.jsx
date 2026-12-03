@@ -19,6 +19,7 @@ import {
   ListMusic,
   Music,
   Clock,
+  Printer,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
@@ -894,6 +895,15 @@ export default function AdminPage() {
                       {copiedSlug === ev.slug ? <Check size={15} /> : <Copy size={15} />}
                       {copiedSlug === ev.slug ? "Kopyalandı" : "Linki Kopyala"}
                     </button>
+
+                    <Link
+                      to={`/e/${ev.slug}/afis`}
+                      className="dj-btn dj-btn-secondary"
+                      style={{ padding: "8px 12px", fontSize: "0.85rem", textDecoration: "none" }}
+                    >
+                      <Printer size={15} />
+                      QR Afiş
+                    </Link>
 
                     <Link
                       to={`/e/${ev.slug}`}

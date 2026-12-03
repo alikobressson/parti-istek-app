@@ -22,8 +22,10 @@ export default function App() {
           <Route path="/e/:slug/iste" element={<RequestSongPage />} />
           <Route path="/e/:slug" element={<EventRequestsPage />} />
           <Route path="*" element={<EventRequestsPage />} />
+	  <Route path="/e/:slug/afis" element={<EventPosterPage />} />
         </Routes>
       </Suspense>
     </BrowserRouter>
   );
 }
+
