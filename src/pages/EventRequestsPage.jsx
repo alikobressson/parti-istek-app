@@ -1,15 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { ChevronUp, ChevronDown, Music, Plus, Radio, ArrowLeft } from "lucide-react";
+import { ArrowUp, ArrowDown, Music, Plus, Radio, ArrowLeft } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import EventHeader from "../components/EventHeader";
 
 const VOTER_TOKEN_KEY = "parti_istek_voter_token_v1";
 
-const DJ_REACTION_META = {
-  liked: { label: "Beğendim", color: "#6ee7b7", bg: "rgba(16,185,129,0.14)" },
-  disliked: { label: "Beğenmedim", color: "#fda4af", bg: "rgba(244,63,94,0.14)" },
-  surprised: { label: "Şaşırdım", color: "#fde047", bg: "rgba(250,204,21,0.14)" },
+const DJ_REACTION_EMOJI = {
+  liked: "👍",
+  disliked: "👎",
+  surprised: "😮",
 };
 
 function getVoterToken() {
@@ -29,13 +29,25 @@ function getVoterToken() {
 }
 
 function getArtworkSrc(item) {
-  const raw = item?.artwork_url || item?.cover_url || item?.artworkUrl || "";
+  const raw =
+    item?.artwork_url ||
+    item?.album_art_url ||
+    item?.cover_url ||
+    item?.artworkUrl ||
+    "";
   return typeof raw === "string" ? raw.trim() : "";
 }
 
-function getDjReaction(item) {
-  const key = item?.dj_reaction || item?.djReaction || "";
-  return DJ_REACTION_META[key] ? key : null;
+function getDjEmoji(item) {
+  const key = item?.dj_reaction || item?.djReaction || item?.dj_comment || "";
+  if (DJ_REACTION_EMOJI[key]) return DJ_REACTION_EMOJI[key];
+  if (key === "👍" || key === "👎" || key === "😮") return key;
+  return null;
+}
+
+function computeNextScore(row, delta) {
+  const currentScore = Number(row?.score ?? 0);
+  return currentScore + delta;
 }
 
 function TrackArtwork({ src, alt, size = 42, radius = 8, iconSize = 17 }) {
@@ -96,49 +108,27 @@ export default function EventRequestsPage() {
 
   const [requests, setRequests] = useState([]);
   const [userVotes, setUserVotes] = useState({});
-  const [votingId, setVotingId] = useState(null);
+  const [votingIds, setVotingIds] = useState(() => new Set());
 
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  const syncRequestsAndVotes = useCallback(
-    async (eventId) => {
-      if (!eventId) return;
+  const realtimeTimerRef = useRef(null);
 
-      const { data: reqRows, error: reqErr } = await supabase
-        .from("song_requests")
-        .select("*")
-        .eq("event_id", eventId)
-        .order("score", { ascending: false })
-        .order("created_at", { ascending: true });
+  const refreshRequestsOnly = useCallback(async (eventId) => {
+    if (!eventId) return;
 
-      if (reqErr) {
-        setError("İstek listesi güncellenemedi.");
-        return;
-      }
+    const { data: reqRows, error: reqErr } = await supabase
+      .from("song_requests")
+      .select("*")
+      .eq("event_id", eventId)
+      .order("score", { ascending: false })
+      .order("created_at", { ascending: true });
 
-      const list = reqRows || [];
-      setRequests(list);
-
-      if (list.length > 0) {
-        const ids = list.map((r) => r.id);
-        const { data: voteRows } = await supabase
-          .from("request_votes")
-          .select("request_id, value")
-          .eq("voter_token", voterToken)
-          .in("request_id", ids);
-
-        const nextVotes = {};
-        for (const v of voteRows || []) {
-          nextVotes[v.request_id] = v.value;
-        }
-        setUserVotes(nextVotes);
-      } else {
-        setUserVotes({});
-      }
-    },
-    [voterToken]
-  );
+    if (!reqErr && Array.isArray(reqRows)) {
+      setRequests(reqRows);
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -171,7 +161,10 @@ export default function EventRequestsPage() {
           .eq("event_id", evData.id)
           .order("score", { ascending: false })
           .order("created_at", { ascending: true }),
-        supabase.from("request_votes").select("request_id, value").eq("voter_token", voterToken),
+        supabase
+          .from("request_votes")
+          .select("request_id, vote_value")
+          .eq("voter_id", voterToken),
       ]);
 
       if (!active) return;
@@ -183,7 +176,7 @@ export default function EventRequestsPage() {
       const nextVotes = {};
       for (const v of voteRes.data || []) {
         if (allowedIds.has(v.request_id)) {
-          nextVotes[v.request_id] = v.value;
+          nextVotes[v.request_id] = Number(v.vote_value || 0);
         }
       }
       setUserVotes(nextVotes);
@@ -220,6 +213,15 @@ export default function EventRequestsPage() {
   useEffect(() => {
     if (!eventInfo?.id) return;
 
+    const scheduleRefresh = () => {
+      if (realtimeTimerRef.current) {
+        clearTimeout(realtimeTimerRef.current);
+      }
+      realtimeTimerRef.current = setTimeout(() => {
+        refreshRequestsOnly(eventInfo.id);
+      }, 300);
+    };
+
     const channel = supabase
       .channel(`event-requests-${eventInfo.id}`)
       .on(
@@ -230,52 +232,135 @@ export default function EventRequestsPage() {
           table: "song_requests",
           filter: `event_id=eq.${eventInfo.id}`,
         },
-        () => {
-          syncRequestsAndVotes(eventInfo.id);
-        }
+        scheduleRefresh
       )
       .subscribe();
 
     return () => {
+      if (realtimeTimerRef.current) {
+        clearTimeout(realtimeTimerRef.current);
+      }
       supabase.removeChannel(channel);
     };
-  }, [eventInfo?.id, syncRequestsAndVotes]);
+  }, [eventInfo?.id, refreshRequestsOnly]);
+
+  async function syncSongRequestCounters(targetRow, prevVote, finalVote, delta) {
+    if (!targetRow?.id || delta === 0) return;
+
+    const nextScore = computeNextScore(targetRow, delta);
+    const updates = { score: nextScore };
+
+    if (typeof targetRow.upvotes === "number") {
+      let upDelta = 0;
+      if (prevVote === 1) upDelta -= 1;
+      if (finalVote === 1) upDelta += 1;
+      updates.upvotes = Math.max(0, targetRow.upvotes + upDelta);
+    }
+
+    if (typeof targetRow.downvotes === "number") {
+      let downDelta = 0;
+      if (prevVote === -1) downDelta -= 1;
+      if (finalVote === -1) downDelta += 1;
+      updates.downvotes = Math.max(0, targetRow.downvotes + downDelta);
+    }
+
+    await supabase.from("song_requests").update(updates).eq("id", targetRow.id);
+  }
+
+  async function persistVote(requestId, nextValue, isRemoving) {
+    if (isRemoving) {
+      const { error: delErr } = await supabase
+        .from("request_votes")
+        .delete()
+        .eq("request_id", requestId)
+        .eq("voter_id", voterToken);
+      if (delErr) throw delErr;
+      return;
+    }
+
+    const { error: upErr } = await supabase
+      .from("request_votes")
+      .upsert(
+        {
+          request_id: requestId,
+          voter_id: voterToken,
+          vote_value: nextValue,
+        },
+        { onConflict: "request_id,voter_id" }
+      );
+
+    if (!upErr) return;
+
+    const { data: existingRow, error: selErr } = await supabase
+      .from("request_votes")
+      .select("id")
+      .eq("request_id", requestId)
+      .eq("voter_id", voterToken)
+      .maybeSingle();
+
+    if (selErr) throw upErr;
+
+    if (existingRow?.id) {
+      const { error: updErr } = await supabase
+        .from("request_votes")
+        .update({ vote_value: nextValue })
+        .eq("id", existingRow.id);
+      if (updErr) throw updErr;
+    } else {
+      const { error: insErr } = await supabase
+        .from("request_votes")
+        .insert({
+          request_id: requestId,
+          voter_id: voterToken,
+          vote_value: nextValue,
+        });
+      if (insErr) throw insErr;
+    }
+  }
 
   async function handleVote(requestId, nextValue) {
-    if (!eventInfo || votingId) return;
-    setError("");
-    setVotingId(requestId);
+    if (!eventInfo || votingIds.has(requestId)) return;
 
-    const currentVote = userVotes[requestId] || 0;
-    const isRemoving = currentVote === nextValue;
+    setError("");
+    const prevVote = Number(userVotes[requestId] || 0);
+    const isRemoving = prevVote === nextValue;
+    const finalVote = isRemoving ? 0 : nextValue;
+    const delta = finalVote - prevVote;
+    const currentRow = requests.find((r) => r.id === requestId);
+
+    setVotingIds((prev) => {
+      const next = new Set(prev);
+      next.add(requestId);
+      return next;
+    });
+
+    setUserVotes((prev) => ({ ...prev, [requestId]: finalVote }));
+    setRequests((prev) =>
+      prev.map((row) =>
+        row.id === requestId ? { ...row, score: computeNextScore(row, delta) } : row
+      )
+    );
 
     try {
-      if (isRemoving) {
-        const { error: delErr } = await supabase
-          .from("request_votes")
-          .delete()
-          .eq("request_id", requestId)
-          .eq("voter_token", voterToken);
-        if (delErr) throw delErr;
-      } else {
-        const { error: upErr } = await supabase
-          .from("request_votes")
-          .upsert(
-            {
-              request_id: requestId,
-              voter_token: voterToken,
-              value: nextValue,
-            },
-            { onConflict: "request_id,voter_token" }
-          );
-        if (upErr) throw upErr;
+      await persistVote(requestId, nextValue, isRemoving);
+      if (currentRow) {
+        await syncSongRequestCounters(currentRow, prevVote, finalVote, delta);
       }
-
-      await syncRequestsAndVotes(eventInfo.id);
-    } catch {
-      setError("Oy kaydedilemedi.");
+      await refreshRequestsOnly(eventInfo.id);
+    } catch (err) {
+      setUserVotes((prev) => ({ ...prev, [requestId]: prevVote }));
+      setRequests((prev) =>
+        prev.map((row) =>
+          row.id === requestId ? { ...row, score: computeNextScore(row, -delta) } : row
+        )
+      );
+      setError(`Oy kaydedilemedi${err?.message ? ` (${err.message})` : ""}.`);
     } finally {
-      setVotingId(null);
+      setVotingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(requestId);
+        return next;
+      });
     }
   }
 
@@ -298,7 +383,10 @@ export default function EventRequestsPage() {
   if (initialLoading) {
     return (
       <div className="page-shell" style={shellStyle}>
-        <div className="dj-card" style={{ padding: 18, color: "var(--text-secondary)", fontSize: "0.9rem" }}>
+        <div
+          className="dj-card"
+          style={{ padding: 18, color: "var(--text-secondary)", fontSize: "0.9rem" }}
+        >
           Etkinlik ve istekler yükleniyor...
         </div>
       </div>
@@ -418,10 +506,9 @@ export default function EventRequestsPage() {
         ) : (
           sortedRequests.map((item) => {
             const myVote = userVotes[item.id] || 0;
-            const isBusy = votingId === item.id;
+            const isBusy = votingIds.has(item.id);
             const artworkSrc = getArtworkSrc(item);
-            const reactionKey = getDjReaction(item);
-            const reactionMeta = reactionKey ? DJ_REACTION_META[reactionKey] : null;
+            const djEmoji = getDjEmoji(item);
 
             return (
               <div
@@ -446,53 +533,51 @@ export default function EventRequestsPage() {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div
                     style={{
-                      fontWeight: 600,
-                      fontSize: "0.9rem",
-                      lineHeight: 1.25,
-                      whiteSpace: "nowrap",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                    }}
-                  >
-                    {item.track_name}
-                  </div>
-                  <div
-                    style={{
                       display: "flex",
                       alignItems: "center",
                       gap: 6,
-                      marginTop: 2,
                       minWidth: 0,
                     }}
                   >
                     <span
                       style={{
-                        fontSize: "0.76rem",
-                        color: "var(--text-secondary)",
+                        fontWeight: 600,
+                        fontSize: "0.9rem",
+                        lineHeight: 1.25,
                         whiteSpace: "nowrap",
                         overflow: "hidden",
                         textOverflow: "ellipsis",
                       }}
                     >
-                      {item.artist_name}
+                      {item.track_name}
                     </span>
 
-                    {reactionMeta && (
+                    {djEmoji && (
                       <span
+                        title="DJ Yorumu"
+                        aria-label={`DJ yorumu ${djEmoji}`}
                         style={{
-                          fontSize: "0.68rem",
-                          fontWeight: 600,
-                          padding: "1px 6px",
-                          borderRadius: 999,
-                          background: reactionMeta.bg,
-                          color: reactionMeta.color,
-                          whiteSpace: "nowrap",
+                          fontSize: "0.95rem",
+                          lineHeight: 1,
                           flexShrink: 0,
                         }}
                       >
-                        DJ: {reactionMeta.label}
+                        {djEmoji}
                       </span>
                     )}
+                  </div>
+
+                  <div
+                    style={{
+                      fontSize: "0.76rem",
+                      color: "var(--text-secondary)",
+                      whiteSpace: "nowrap",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      marginTop: 2,
+                    }}
+                  >
+                    {item.artist_name}
                   </div>
                 </div>
 
@@ -506,15 +591,17 @@ export default function EventRequestsPage() {
                       padding: 0,
                       display: "grid",
                       placeItems: "center",
-                      borderColor: myVote === 1 ? "rgba(16,185,129,0.65)" : undefined,
-                      background: myVote === 1 ? "rgba(16,185,129,0.16)" : undefined,
-                      color: myVote === 1 ? "#6ee7b7" : undefined,
+                      borderColor:
+                        myVote === 1 ? "rgba(34,197,94,0.75)" : "rgba(34,197,94,0.28)",
+                      background:
+                        myVote === 1 ? "rgba(34,197,94,0.2)" : "rgba(34,197,94,0.06)",
+                      color: "#4ade80",
                     }}
                     disabled={isBusy}
                     onClick={() => handleVote(item.id, 1)}
                     aria-label="Yukarı oy"
                   >
-                    <ChevronUp size={17} />
+                    <ArrowUp size={17} strokeWidth={2.4} />
                   </button>
 
                   <span
@@ -539,15 +626,17 @@ export default function EventRequestsPage() {
                       padding: 0,
                       display: "grid",
                       placeItems: "center",
-                      borderColor: myVote === -1 ? "rgba(244,63,94,0.65)" : undefined,
-                      background: myVote === -1 ? "rgba(244,63,94,0.16)" : undefined,
-                      color: myVote === -1 ? "#fda4af" : undefined,
+                      borderColor:
+                        myVote === -1 ? "rgba(239,68,68,0.75)" : "rgba(239,68,68,0.28)",
+                      background:
+                        myVote === -1 ? "rgba(239,68,68,0.2)" : "rgba(239,68,68,0.06)",
+                      color: "#f87171",
                     }}
                     disabled={isBusy}
                     onClick={() => handleVote(item.id, -1)}
                     aria-label="Aşağı oy"
                   >
-                    <ChevronDown size={17} />
+                    <ArrowDown size={17} strokeWidth={2.4} />
                   </button>
                 </div>
               </div>
