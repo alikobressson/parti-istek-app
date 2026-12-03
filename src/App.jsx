@@ -2,6 +2,7 @@ import { lazy, Suspense } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 
 const AdminPage = lazy(() => import("./pages/AdminPage"));
+const EventPosterPage = lazy(() => import("./pages/EventPosterPage"));
 const EventRequestsPage = lazy(() => import("./pages/EventRequestsPage"));
 const RequestSongPage = lazy(() => import("./pages/RequestSongPage"));
 
@@ -19,13 +20,12 @@ export default function App() {
       <Suspense fallback={<PageFallback />}>
         <Routes>
           <Route path="/admin" element={<AdminPage />} />
+          <Route path="/e/:slug/afis" element={<EventPosterPage />} />
           <Route path="/e/:slug/iste" element={<RequestSongPage />} />
           <Route path="/e/:slug" element={<EventRequestsPage />} />
           <Route path="*" element={<EventRequestsPage />} />
-	  <Route path="/e/:slug/afis" element={<EventPosterPage />} />
         </Routes>
       </Suspense>
     </BrowserRouter>
   );
 }
-
