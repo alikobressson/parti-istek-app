@@ -36,7 +36,7 @@ function formatTurkishDayMonthTime24(startsAt) {
   return `${day} ${monthName} ${hours}:${minutes}`;
 }
 
-export default function EventHeader({ eventInfo, rightTopSlot, children }) {
+export default function EventHeader({ eventInfo, children }) {
   const startsAt = eventInfo?.starts_at || null;
   const [countdown, setCountdown] = useState(() => computeRemaining(startsAt));
 
@@ -52,6 +52,7 @@ export default function EventHeader({ eventInfo, rightTopSlot, children }) {
   }, [startsAt]);
 
   const partyDateLabel = formatTurkishDayMonthTime24(startsAt);
+  const showActionSlot = eventInfo?.is_requests_open !== false && Boolean(children);
 
   return (
     <header
@@ -118,8 +119,8 @@ export default function EventHeader({ eventInfo, rightTopSlot, children }) {
         </div>
       </div>
 
-      {/* ALT BÖLÜM: SOLDA GERİ SAYIM, SAĞDA İSTEKLER DURUMU + AKSİYON BUTONU */}
-      {(countdown || rightTopSlot || children) && (
+      {/* ALT BÖLÜM: SOLDA GERİ SAYIM RAKAMLARI / PARTİ BAŞLADI, SAĞDA YENİ ŞARKI İSTE BUTONU */}
+      {(countdown || showActionSlot) && (
         <div
           style={{
             paddingTop: 14,
@@ -132,75 +133,73 @@ export default function EventHeader({ eventInfo, rightTopSlot, children }) {
           }}
         >
           {countdown ? (
-            <div
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "flex-start",
-                gap: 8,
-                minWidth: 0,
-              }}
-            >
+            countdown.started ? (
               <span
                 className="font-mono-num"
                 style={{
-                  fontSize: "0.85rem",
-                  fontWeight: 600,
-                  letterSpacing: "0.02em",
-                  color: countdown.started ? "#6ee7b7" : "#e2e8f0",
-                  lineHeight: 1.2,
+                  height: 44,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  fontSize: "1rem",
+                  fontWeight: 800,
+                  fontStyle: "normal",
+                  color: "#34d399",
+                  lineHeight: 1,
+                  whiteSpace: "nowrap",
                 }}
               >
-                {countdown.started ? "Parti Başladı" : "Geri Sayım Başladı"}
+                Parti Başladı
               </span>
-
-              {!countdown.started && (
-                <div
-                  className="font-mono-num"
-                  aria-label="Etkinliğe kalan süre"
-                  style={{
-                    display: "flex",
-                    alignItems: "baseline",
-                    gap: 6,
-                    fontWeight: 800,
-                    fontStyle: "italic",
-                    fontSize: "clamp(1.35rem, 5.4vw, 1.9rem)",
-                    lineHeight: 1,
-                    letterSpacing: "0.03em",
-                    color: "#f8fafc",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {countdown.days > 0 && (
-                    <>
-                      <span>{countdown.days}g</span>
-                      <span style={{ opacity: 0.45, fontStyle: "normal" }}>:</span>
-                    </>
-                  )}
-                  <span>{pad2(countdown.hours)}</span>
-                  <span style={{ opacity: 0.5, fontStyle: "normal" }}>:</span>
-                  <span>{pad2(countdown.minutes)}</span>
-                  <span style={{ opacity: 0.5, fontStyle: "normal" }}>:</span>
-                  <span>{pad2(countdown.seconds)}</span>
-                </div>
-              )}
-            </div>
+            ) : (
+              <div
+                className="font-mono-num"
+                aria-label="Etkinliğe kalan süre"
+                style={{
+                  height: 44,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 6,
+                  fontWeight: 800,
+                  fontStyle: "normal",
+                  fontSize: "clamp(1.1rem, 4.4vw, 1.45rem)",
+                  lineHeight: 1,
+                  letterSpacing: "0.03em",
+                  color: "#f8fafc",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {countdown.days > 0 && (
+                  <>
+                    <span>{countdown.days}g</span>
+                    <span style={{ opacity: 0.45 }}>:</span>
+                  </>
+                )}
+                <span>{pad2(countdown.hours)}</span>
+                <span style={{ opacity: 0.5 }}>:</span>
+                <span>{pad2(countdown.minutes)}</span>
+                <span style={{ opacity: 0.5 }}>:</span>
+                <span>{pad2(countdown.seconds)}</span>
+              </div>
+            )
           ) : (
             <div />
           )}
 
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "flex-end",
-              gap: 10,
-              flexShrink: 0,
-            }}
-          >
-            {rightTopSlot}
-            {children}
-          </div>
+          {showActionSlot ? (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "flex-end",
+                gap: 8,
+                flexShrink: 0,
+              }}
+            >
+              {children}
+            </div>
+          ) : (
+            <div />
+          )}
         </div>
       )}
     </header>
