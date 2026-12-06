@@ -1,118 +1,33 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
-  ArrowLeft,
   Search,
   Music,
   Play,
   Pause,
-  CheckCircle2,
   Plus,
-  X,
+  ArrowLeft,
+  CheckCircle2,
   Send,
+  X,
   ThumbsUp,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import EventHeader from "../components/EventHeader";
 
-const SEARCH_FUNCTION_ENDPOINT =
-  "https://jnenwjhmkzlioanxhojo.supabase.co/functions/v1/search-tracks";
-
 function normalizeText(value) {
   return String(value || "")
-    .trim()
     .toLowerCase()
+    .trim()
     .replace(/\s+/g, " ");
 }
 
-function findExistingRequest(existingList, track) {
-  if (!Array.isArray(existingList) || existingList.length === 0 || !track) {
-    return null;
-  }
-
-  const targetTrackId = String(track.spotify_track_id || "").trim();
-  const targetName = normalizeText(track.track_name);
-  const targetArtist = normalizeText(track.artist_name);
-
-  return (
-    existingList.find((row) => {
-      const rowTrackId = String(row.spotify_track_id || "").trim();
-      if (targetTrackId && rowTrackId && targetTrackId === rowTrackId) {
-        return true;
-      }
-      return (
-        normalizeText(row.track_name) === targetName &&
-        normalizeText(row.artist_name) === targetArtist
-      );
-    }) || null
-  );
-}
-
-function mapItunesItems(results) {
-  return (Array.isArray(results) ? results : []).map((item) => ({
-    spotify_track_id: item.trackId ? String(item.trackId) : null,
-    track_name: item.trackName || "Bilinmeyen Parça",
-    artist_name: item.artistName || "Bilinmeyen Sanatçı",
-    album_name: item.collectionName || "",
-    artwork_url: item.artworkUrl100 || "",
-    preview_url: item.previewUrl || null,
-  }));
-}
-
-async function queryDirectItunes(term, country) {
-  const url = new URL("https://itunes.apple.com/search");
-  url.searchParams.set("term", term);
-  url.searchParams.set("media", "music");
-  url.searchParams.set("entity", "song");
-  url.searchParams.set("limit", "15");
-  if (country) {
-    url.searchParams.set("country", country);
-  }
-
-  const res = await fetch(url.toString(), { method: "GET" });
-  if (!res.ok) {
-    throw new Error(`Şarkı arama servisi yanıt vermedi (${res.status}).`);
-  }
-  const data = await res.json();
-  return mapItunesItems(data?.results);
-}
-
-async function searchTracks(query) {
-  const trimmed = query.trim();
-  if (!trimmed) return [];
-
-  const endpoint =
-    import.meta.env.VITE_SPOTIFY_SEARCH_ENDPOINT?.trim() || SEARCH_FUNCTION_ENDPOINT;
-  const sep = endpoint.includes("?") ? "&" : "?";
-
-  try {
-    const fnRes = await fetch(`${endpoint}${sep}q=${encodeURIComponent(trimmed)}`, {
-      method: "GET",
-    });
-    if (fnRes.ok) {
-      const fnData = await fnRes.json();
-      if (Array.isArray(fnData?.tracks) && fnData.tracks.length > 0) {
-        return fnData.tracks;
-      }
-    }
-  } catch {
-    // Edge Function yanıt vermezse doğrudan iTunes denenecek
-  }
-
-  try {
-    const trResults = await queryDirectItunes(trimmed, "TR");
-    if (trResults.length > 0) return trResults;
-    return await queryDirectItunes(trimmed);
-  } catch {
-    throw new Error(
-      "Arama isteği engellendi veya ağ bağlantısı kurulamadı. Bağlantını kontrol edip tekrar dene."
-    );
-  }
-}
-
-function getTrackUniqueKey(track, index = "") {
-  const base = `${track.spotify_track_id || track.track_name}-${track.artist_name}`;
-  return index !== "" ? `${base}-${index}` : base;
+function getTrackUniqueKey(track, index = 0) {
+  if (track?.spotify_track_id) return `sp:${track.spotify_track_id}`;
+  const title = normalizeText(track?.track_name);
+  const artist = normalizeText(track?.artist_name);
+  if (title || artist) return `ta:${title}::${artist}`;
+  return `idx:${index}`;
 }
 
 function extractMissingColumn(message) {
@@ -126,13 +41,14 @@ export default function RequestSongPage() {
   const navigate = useNavigate();
 
   const [eventInfo, setEventInfo] = useState(null);
-  const [existingRequests, setExistingRequests] = useState([]);
   const [loadingEvent, setLoadingEvent] = useState(true);
   const [notFound, setNotFound] = useState(false);
 
+  const [existingRequests, setExistingRequests] = useState([]);
+
   const [searchQuery, setSearchQuery] = useState("");
-  const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
+  const [results, setResults] = useState([]);
   const [searchError, setSearchError] = useState("");
 
   const [selectedTrackKey, setSelectedTrackKey] = useState("");
@@ -144,27 +60,18 @@ export default function RequestSongPage() {
   const [playingKey, setPlayingKey] = useState("");
   const audioRef = useRef(null);
 
-  const stopPreviewAudio = () => {
+  function stopPreviewAudio() {
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
     }
     setPlayingKey("");
-  };
-
-  useEffect(() => {
-    return () => {
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current.currentTime = 0;
-      }
-    };
-  }, []);
+  }
 
   useEffect(() => {
     let active = true;
 
-    async function fetchEventAndExisting() {
+    async function loadEventAndExisting() {
       setLoadingEvent(true);
       setNotFound(false);
 
@@ -186,7 +93,7 @@ export default function RequestSongPage() {
 
       const { data: reqRows } = await supabase
         .from("song_requests")
-        .select("id, track_name, artist_name, spotify_track_id, score")
+        .select("id, spotify_track_id, track_name, artist_name, score")
         .eq("event_id", data.id);
 
       if (!active) return;
@@ -194,69 +101,80 @@ export default function RequestSongPage() {
       setLoadingEvent(false);
     }
 
-    if (slug) fetchEventAndExisting();
+    if (slug) {
+      loadEventAndExisting();
+    }
+
     return () => {
       active = false;
+      stopPreviewAudio();
     };
   }, [slug]);
 
+  const existingByKey = useMemo(() => {
+    const map = new Map();
+    for (const row of existingRequests) {
+      if (row.spotify_track_id) {
+        map.set(`sp:${row.spotify_track_id}`, row);
+      }
+      const title = normalizeText(row.track_name);
+      const artist = normalizeText(row.artist_name);
+      if (title || artist) {
+        map.set(`ta:${title}::${artist}`, row);
+      }
+    }
+    return map;
+  }, [existingRequests]);
+
   useEffect(() => {
-    stopPreviewAudio();
-    const trimmed = searchQuery.trim();
-    if (!trimmed) {
+    const q = searchQuery.trim();
+    if (!q) {
       setResults([]);
       setSearchError("");
       setSearching(false);
-      setSelectedTrackKey("");
       return;
     }
 
-    let cancelled = false;
-    setSearching(true);
-    setSearchError("");
-
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
+      setSearching(true);
+      setSearchError("");
       try {
-        const items = await searchTracks(trimmed);
-        if (!cancelled) {
-          setResults(items);
-          setSearching(false);
-        }
+        const res = await fetch(
+          `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=music&entity=song&limit=15`,
+          { signal: controller.signal }
+        );
+        if (!res.ok) throw new Error("Arama servisi yanıt vermedi.");
+        const json = await res.json();
+        const mapped = (json.results || []).map((item) => ({
+          spotify_track_id: item.trackId ? String(item.trackId) : null,
+          track_name: item.trackName || "",
+          artist_name: item.artistName || "",
+          album_name: item.collectionName || "",
+          artwork_url: item.artworkUrl100
+            ? item.artworkUrl100.replace("100x100bb", "300x300bb")
+            : "",
+          preview_url: item.previewUrl || "",
+        }));
+        setResults(mapped);
       } catch (err) {
-        if (!cancelled) {
-          setSearchError(err instanceof Error ? err.message : "Arama sırasında hata oluştu.");
-          setResults([]);
-          setSearching(false);
+        if (err.name !== "AbortError") {
+          setSearchError("Şarkı araması yapılamadı. Tekrar dene.");
         }
+      } finally {
+        setSearching(false);
       }
-    }, 300);
+    }, 320);
 
     return () => {
-      cancelled = true;
+      controller.abort();
       clearTimeout(timer);
     };
   }, [searchQuery]);
 
-  const existingByKey = useMemo(() => {
-    const map = new Map();
-    results.forEach((track, idx) => {
-      const key = getTrackUniqueKey(track, idx);
-      const found = findExistingRequest(existingRequests, track);
-      if (found) {
-        map.set(key, found);
-      }
-    });
-    return map;
-  }, [results, existingRequests]);
-
   function handleSelectTrack(key) {
     setSubmitError("");
-    setSelectedTrackKey((prev) => {
-      if (prev === key) return "";
-      setRequesterName("");
-      setRequestMessage("");
-      return key;
-    });
+    setSelectedTrackKey((prev) => (prev === key ? "" : key));
   }
 
   function handleTogglePreview(e, key, previewUrl) {
@@ -282,6 +200,8 @@ export default function RequestSongPage() {
   async function insertSongRequest(track) {
     const cleanName = requesterName.trim() || null;
     const cleanMsg = requestMessage.trim() || null;
+    const cleanPreviewUrl =
+      typeof track?.preview_url === "string" ? track.preview_url.trim() || null : null;
 
     const combinedRequester =
       cleanName && cleanMsg
@@ -294,7 +214,7 @@ export default function RequestSongPage() {
       artist_name: track.artist_name,
       artwork_url: track.artwork_url || null,
       album_art_url: track.artwork_url || null,
-      preview_url: track.preview_url || null,
+      preview_url: cleanPreviewUrl,
       album_name: track.album_name || null,
       spotify_track_id: track.spotify_track_id || null,
       requester_name: combinedRequester,

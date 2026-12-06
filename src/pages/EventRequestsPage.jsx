@@ -179,7 +179,10 @@ const PreviewButton = memo(function PreviewButton({
     <button
       type="button"
       className="dj-btn dj-btn-secondary"
-      onClick={() => onToggle(previewUrl)}
+      onClick={(e) => {
+        e.stopPropagation();
+        onToggle(previewUrl);
+      }}
       aria-label={isPlaying ? "Önizlemeyi durdur" : "Önizlemeyi dinle"}
       title={isPlaying ? "Durdur" : "Dinle"}
       style={{
