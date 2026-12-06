@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { QRCodeCanvas } from "qrcode.react";
 import {
@@ -21,6 +21,9 @@ import {
   Clock,
   Printer,
   Eraser,
+  Play,
+  Pause,
+  CheckCircle2,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
@@ -138,6 +141,15 @@ function getArtworkSrc(item) {
   return typeof raw === "string" ? raw.trim() : "";
 }
 
+function getPreviewSrc(item) {
+  const raw = item?.preview_url || item?.previewUrl || "";
+  return typeof raw === "string" ? raw.trim() : "";
+}
+
+function isTrackPlayed(item) {
+  return Boolean(item?.is_played ?? item?.isPlayed ?? item?.played);
+}
+
 function AdminTrackArtwork({ src, alt }) {
   const [failed, setFailed] = useState(false);
 
@@ -200,6 +212,7 @@ export default function AdminPage() {
   const [eventRequests, setEventRequests] = useState([]);
   const [loadingRequests, setLoadingRequests] = useState(false);
   const [updatingRequestId, setUpdatingRequestId] = useState(null);
+  const [playingPreviewUrl, setPlayingPreviewUrl] = useState("");
 
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [title, setTitle] = useState("");
@@ -222,6 +235,45 @@ export default function AdminPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [copiedSlug, setCopiedSlug] = useState("");
+
+  const audioRef = useRef(null);
+
+  function stopPreviewAudio() {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+    }
+    setPlayingPreviewUrl("");
+  }
+
+  useEffect(() => {
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.currentTime = 0;
+      }
+    };
+  }, []);
+
+  function handleTogglePreview(previewUrl) {
+    if (!previewUrl) return;
+
+    if (playingPreviewUrl === previewUrl) {
+      stopPreviewAudio();
+      return;
+    }
+
+    if (audioRef.current) {
+      audioRef.current.pause();
+    }
+
+    const audio = new Audio(previewUrl);
+    audio.onended = () => setPlayingPreviewUrl("");
+    audio.onerror = () => setPlayingPreviewUrl("");
+    audioRef.current = audio;
+    setPlayingPreviewUrl(previewUrl);
+    audio.play().catch(() => setPlayingPreviewUrl(""));
+  }
 
   useEffect(() => {
     let active = true;
@@ -285,6 +337,7 @@ export default function AdminPage() {
     if (session) {
       loadEvents();
     } else {
+      stopPreviewAudio();
       setEvents([]);
       setEditingEventId(null);
       setShowCreateForm(false);
@@ -314,6 +367,7 @@ export default function AdminPage() {
   }
 
   async function handleToggleEventRequestsPanel(eventId) {
+    stopPreviewAudio();
     if (openRequestsEventId === eventId) {
       setOpenRequestsEventId(null);
       setEventRequests([]);
@@ -321,6 +375,59 @@ export default function AdminPage() {
     }
     setOpenRequestsEventId(eventId);
     await loadEventRequests(eventId);
+  }
+
+  async function handleTogglePlayed(reqItem) {
+    if (!reqItem?.id || updatingRequestId) return;
+    setError("");
+    setNotice("");
+    setUpdatingRequestId(reqItem.id);
+
+    const nextPlayed = !isTrackPlayed(reqItem);
+    let payload = { is_played: nextPlayed };
+
+    try {
+      let updatedRow = { ...reqItem, is_played: nextPlayed };
+
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const { data, error: updErr } = await supabase
+          .from("song_requests")
+          .update(payload)
+          .eq("id", reqItem.id)
+          .select("*")
+          .single();
+
+        if (!updErr) {
+          updatedRow = data || updatedRow;
+          break;
+        }
+
+        const missingCol = extractMissingColumn(updErr.message);
+        if (missingCol && Object.prototype.hasOwnProperty.call(payload, missingCol)) {
+          const nextPayload = { ...payload };
+          delete nextPayload[missingCol];
+          payload = nextPayload;
+          continue;
+        }
+
+        throw updErr;
+      }
+
+      setEventRequests((prev) =>
+        prev.map((item) =>
+          item.id === reqItem.id ? { ...item, ...updatedRow, is_played: nextPlayed } : item
+        )
+      );
+      setNotice(
+        nextPlayed
+          ? `"${reqItem.track_name}" çalındı olarak işaretlendi.`
+          : `"${reqItem.track_name}" çalındı işareti kaldırıldı.`
+      );
+    } catch (err) {
+      setError(`Çalındı durumu güncellenemedi${err?.message ? ` (${err.message})` : ""}.`);
+    } finally {
+      setUpdatingRequestId(null);
+    }
   }
 
   async function handleSetDjReaction(reqItem, reactionKey) {
@@ -428,9 +535,7 @@ export default function AdminPage() {
       );
       setNotice(`"${reqItem.track_name}" şarkısındaki isim ve mesaj silindi.`);
     } catch (err) {
-      setError(
-        `İsim ve mesaj silinemedi${err?.message ? ` (${err.message})` : ""}.`
-      );
+      setError(`İsim ve mesaj silinemedi${err?.message ? ` (${err.message})` : ""}.`);
     } finally {
       setUpdatingRequestId(null);
     }
@@ -488,6 +593,7 @@ export default function AdminPage() {
   }
 
   async function handleLogout() {
+    stopPreviewAudio();
     setError("");
     setNotice("");
     await supabase.auth.signOut();
@@ -666,6 +772,7 @@ export default function AdminPage() {
       setEditingEventId(null);
     }
     if (openRequestsEventId === evId) {
+      stopPreviewAudio();
       setOpenRequestsEventId(null);
       setEventRequests([]);
     }
@@ -1016,9 +1123,12 @@ export default function AdminPage() {
                       </p>
                     ) : (
                       eventRequests.map((reqItem) => {
+                        const played = isTrackPlayed(reqItem);
                         const activeReaction = reqItem.dj_reaction || reqItem.djReaction || null;
                         const busy = updatingRequestId === reqItem.id;
                         const artworkSrc = getArtworkSrc(reqItem);
+                        const previewSrc = getPreviewSrc(reqItem);
+                        const isPlaying = Boolean(previewSrc && playingPreviewUrl === previewSrc);
                         const hasRequesterNote = Boolean(
                           String(reqItem.requester_name || "").trim() ||
                             String(reqItem.message || "").trim()
@@ -1043,7 +1153,10 @@ export default function AdminPage() {
                               justifyContent: "space-between",
                               gap: 10,
                               minWidth: 0,
-                              background: "rgba(255,255,255,0.025)",
+                              background: played
+                                ? "rgba(16,185,129,0.06)"
+                                : "rgba(255,255,255,0.025)",
+                              borderColor: played ? "rgba(52,211,153,0.32)" : undefined,
                             }}
                           >
                             <div
@@ -1074,10 +1187,28 @@ export default function AdminPage() {
                                       whiteSpace: "nowrap",
                                       overflow: "hidden",
                                       textOverflow: "ellipsis",
+                                      color: played ? "#d1fae5" : "inherit",
                                     }}
                                   >
                                     {reqItem.track_name}
                                   </span>
+
+                                  {played && (
+                                    <span
+                                      className="font-mono-num"
+                                      style={{
+                                        fontSize: "0.68rem",
+                                        fontWeight: 700,
+                                        padding: "1px 6px",
+                                        borderRadius: 999,
+                                        background: "rgba(16,185,129,0.18)",
+                                        color: "#6ee7b7",
+                                        flexShrink: 0,
+                                      }}
+                                    >
+                                      Çalındı
+                                    </span>
+                                  )}
 
                                   {activeReaction && DJ_REACTIONS.find((r) => r.key === activeReaction) && (
                                     <span style={{ fontSize: "0.95rem", lineHeight: 1, flexShrink: 0 }}>
@@ -1103,6 +1234,59 @@ export default function AdminPage() {
                             </div>
 
                             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+                              <button
+                                type="button"
+                                className="dj-btn dj-btn-secondary"
+                                disabled={busy}
+                                onClick={() => handleTogglePlayed(reqItem)}
+                                aria-label={played ? "Çalındı işaretini kaldır" : "Çalındı olarak işaretle"}
+                                title={played ? "Çalındı işaretini kaldır" : "Çalındı olarak işaretle"}
+                                style={{
+                                  padding: "6px 10px",
+                                  height: 32,
+                                  fontSize: "0.78rem",
+                                  color: played ? "#6ee7b7" : "var(--text-secondary)",
+                                  borderColor: played
+                                    ? "rgba(52,211,153,0.65)"
+                                    : "rgba(255,255,255,0.16)",
+                                  background: played
+                                    ? "rgba(16,185,129,0.18)"
+                                    : "rgba(255,255,255,0.03)",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: 4,
+                                }}
+                              >
+                                <CheckCircle2 size={13} />
+                                <span>{played ? "Çalındı" : "Çalındı İşaretle"}</span>
+                              </button>
+
+                              {previewSrc && (
+                                <button
+                                  type="button"
+                                  className="dj-btn dj-btn-secondary"
+                                  onClick={() => handleTogglePreview(previewSrc)}
+                                  aria-label={isPlaying ? "Önizlemeyi durdur" : "Önizlemeyi dinle"}
+                                  title={isPlaying ? "Durdur" : "Dinle"}
+                                  style={{
+                                    width: 34,
+                                    height: 32,
+                                    padding: 0,
+                                    display: "grid",
+                                    placeItems: "center",
+                                    borderColor: isPlaying
+                                      ? "rgba(192,132,252,0.8)"
+                                      : undefined,
+                                    background: isPlaying
+                                      ? "rgba(168,85,247,0.24)"
+                                      : undefined,
+                                    color: isPlaying ? "#f3e8ff" : "var(--text-secondary)",
+                                  }}
+                                >
+                                  {isPlaying ? <Pause size={14} /> : <Play size={14} />}
+                                </button>
+                              )}
+
                               {DJ_REACTIONS.map((rx) => {
                                 const isSelected = activeReaction === rx.key;
 
