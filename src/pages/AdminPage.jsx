@@ -377,7 +377,7 @@ const AdminActionControls = memo(function AdminActionControls({
                     : isPassedRx
                     ? "rgba(248,113,113,0.75)"
                     : "rgba(192,132,252,0.85)"
-                  : "rgba(255,255,255,0.14)",
+                  : "rgba(255,255,255,0.12)",
                 background: isSelected
                   ? isPlayedRx
                     ? "rgba(16,185,129,0.22)"
@@ -498,7 +498,6 @@ const AdminStageTrackCard = memo(function AdminStageTrackCard({
   const played = isTrackPlayed(item);
   const artworkSrc = getArtworkSrc(item);
   const previewSrc = getPreviewSrc(item);
-  const djEmoji = getDjEmoji(item);
   const badgeText = getRequesterBadgeText(item);
 
   return (
@@ -586,22 +585,6 @@ const AdminStageTrackCard = memo(function AdminStageTrackCard({
             >
               {item.track_name}
             </span>
-
-            {played && <PlayedBadge />}
-
-            {djEmoji && (
-              <span
-                title="DJ Statüsü"
-                aria-label={`DJ statüsü ${djEmoji}`}
-                style={{
-                  fontSize: isFirst ? "1.1rem" : "1rem",
-                  lineHeight: 1,
-                  flexShrink: 0,
-                }}
-              >
-                {djEmoji}
-              </span>
-            )}
           </div>
 
           <div
@@ -676,7 +659,6 @@ const AdminCompactTrackRow = memo(function AdminCompactTrackRow({
   const played = isTrackPlayed(item);
   const artworkSrc = getArtworkSrc(item);
   const previewSrc = getPreviewSrc(item);
-  const djEmoji = getDjEmoji(item);
   const badgeText = getRequesterBadgeText(item);
 
   return (
@@ -740,22 +722,6 @@ const AdminCompactTrackRow = memo(function AdminCompactTrackRow({
             >
               {item.track_name}
             </span>
-
-            {played && <PlayedBadge compact />}
-
-            {djEmoji && (
-              <span
-                title="DJ Statüsü"
-                aria-label={`DJ statüsü ${djEmoji}`}
-                style={{
-                  fontSize: "0.95rem",
-                  lineHeight: 1,
-                  flexShrink: 0,
-                }}
-              >
-                {djEmoji}
-              </span>
-            )}
           </div>
 
           <div
@@ -2126,17 +2092,12 @@ export default function AdminPage() {
                                   whiteSpace: "nowrap",
                                 }}
                               >
-                                TOP {topFiveRequests.length} • CANLI SAHNE
+                                TOP {topFiveRequests.length}
                               </span>
                             </div>
 
                             <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
-                              <span
-                                className="font-mono-num"
-                                style={{ fontSize: "0.7rem", color: "var(--text-secondary)" }}
-                              >
-                                EN ÇOK OY ALANLAR
-                              </span>
+                              
 
                               <button
                                 type="button"
