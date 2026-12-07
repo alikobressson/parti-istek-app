@@ -189,6 +189,7 @@ const PreviewButton = memo(function PreviewButton({
         width: size,
         height: size,
         padding: 0,
+        borderRadius: 8,
         flexShrink: 0,
         display: "grid",
         placeItems: "center",
@@ -202,19 +203,30 @@ const PreviewButton = memo(function PreviewButton({
   );
 });
 
-const VoteControls = memo(function VoteControls({ item, myVote, isBusy, onVote, large = false }) {
-  const btnSize = large ? 36 : 32;
-  const iconSize = large ? 18 : 17;
+const VoteControls = memo(function VoteControls({ item, myVote, isBusy, onVote }) {
+  const rowHeight = 22;
+  const iconSize = 12;
 
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: large ? 6 : 4, flexShrink: 0 }}>
+    <div
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 4,
+        height: rowHeight,
+        flexShrink: 0,
+        marginLeft: "auto",
+      }}
+    >
       <button
         type="button"
         className="dj-btn dj-btn-secondary"
         style={{
-          width: btnSize,
-          height: btnSize,
+          width: rowHeight,
+          height: rowHeight,
+          minHeight: rowHeight,
           padding: 0,
+          borderRadius: 6,
           display: "grid",
           placeItems: "center",
           borderColor: myVote === 1 ? "rgba(34,197,94,0.85)" : "rgba(34,197,94,0.32)",
@@ -231,10 +243,12 @@ const VoteControls = memo(function VoteControls({ item, myVote, isBusy, onVote, 
       <span
         className="font-mono-num"
         style={{
-          minWidth: large ? 32 : 26,
+          minWidth: 20,
+          height: rowHeight,
+          lineHeight: `${rowHeight}px`,
           textAlign: "center",
-          fontWeight: 800,
-          fontSize: large ? "1rem" : "0.88rem",
+          fontWeight: 700,
+          fontSize: "0.72rem",
           color: (item.score ?? 0) > 0 ? "#f3e8ff" : "var(--text-secondary)",
         }}
       >
@@ -245,9 +259,11 @@ const VoteControls = memo(function VoteControls({ item, myVote, isBusy, onVote, 
         type="button"
         className="dj-btn dj-btn-secondary"
         style={{
-          width: btnSize,
-          height: btnSize,
+          width: rowHeight,
+          height: rowHeight,
+          minHeight: rowHeight,
           padding: 0,
+          borderRadius: 6,
           display: "grid",
           placeItems: "center",
           borderColor: myVote === -1 ? "rgba(239,68,68,0.85)" : "rgba(239,68,68,0.32)",
@@ -332,90 +348,115 @@ const StageTrackCard = memo(function StageTrackCard({
         highlight={!played}
       />
 
-      <div style={{ flex: 1, minWidth: 0 }}>
+      <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 5 }}>
+        {/* Üst Blok: Şarkı + Sanatçı solda, Preview butonu hemen sağında onlarla ortalı */}
+        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+          <div style={{ minWidth: 0, maxWidth: "100%" }}>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                minWidth: 0,
+              }}
+            >
+              <span
+                style={{
+                  fontWeight: 700,
+                  fontSize: isFirst ? "1rem" : "0.94rem",
+                  lineHeight: 1.25,
+                  whiteSpace: "nowrap",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  color: played ? "#d1fae5" : isFirst ? "#fef9c3" : "inherit",
+                }}
+              >
+                {item.track_name}
+              </span>
+
+              {played && <PlayedBadge />}
+
+              {djEmoji && (
+                <span
+                  title="DJ Yorumu"
+                  aria-label={`DJ yorumu ${djEmoji}`}
+                  style={{
+                    fontSize: isFirst ? "1.1rem" : "1rem",
+                    lineHeight: 1,
+                    flexShrink: 0,
+                  }}
+                >
+                  {djEmoji}
+                </span>
+              )}
+            </div>
+
+            <div
+              style={{
+                fontSize: isFirst ? "0.82rem" : "0.78rem",
+                color: "var(--text-secondary)",
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                marginTop: 2,
+              }}
+            >
+              {item.artist_name}
+            </div>
+          </div>
+
+          <PreviewButton
+            previewUrl={previewSrc}
+            isPlaying={isPlaying}
+            onToggle={onTogglePreview}
+            size={isFirst ? 34 : 30}
+            iconSize={isFirst ? 14 : 13}
+          />
+        </div>
+
+        {/* Alt Blok: İsteyen Kişi & Mesaj solda, Oylama butonları sağda aynı hizada/yükseklikte */}
         <div
           style={{
             display: "flex",
             alignItems: "center",
-            gap: 6,
+            justifyContent: "space-between",
+            gap: 8,
             minWidth: 0,
+            minHeight: 22,
           }}
         >
-          <span
-            style={{
-              fontWeight: 700,
-              fontSize: isFirst ? "1rem" : "0.94rem",
-              lineHeight: 1.25,
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              color: played ? "#d1fae5" : isFirst ? "#fef9c3" : "inherit",
-            }}
-          >
-            {item.track_name}
-          </span>
-
-          {played && <PlayedBadge />}
-
-          {djEmoji && (
-            <span
-              title="DJ Yorumu"
-              aria-label={`DJ yorumu ${djEmoji}`}
+          {badgeText ? (
+            <div
               style={{
-                fontSize: isFirst ? "1.1rem" : "1rem",
+                display: "inline-flex",
+                alignItems: "center",
+                height: 22,
+                boxSizing: "border-box",
+                minWidth: 0,
+                flex: "0 1 auto",
+                fontSize: "0.72rem",
                 lineHeight: 1,
-                flexShrink: 0,
+                color: "#e9d5ff",
+                background: "rgba(192,132,252,0.14)",
+                border: "1px solid rgba(192,132,252,0.25)",
+                borderRadius: 6,
+                padding: "0 7px",
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
               }}
             >
-              {djEmoji}
-            </span>
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {badgeText}
+              </span>
+            </div>
+          ) : (
+            <span />
           )}
-        </div>
 
-        <div
-          style={{
-            fontSize: isFirst ? "0.82rem" : "0.78rem",
-            color: "var(--text-secondary)",
-            whiteSpace: "nowrap",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            marginTop: 2,
-          }}
-        >
-          {item.artist_name}
+          <VoteControls item={item} myVote={myVote} isBusy={isBusy} onVote={onVote} />
         </div>
-
-        {badgeText && (
-          <div
-            style={{
-              marginTop: 4,
-              display: "inline-block",
-              maxWidth: "100%",
-              fontSize: "0.72rem",
-              color: "#e9d5ff",
-              background: "rgba(192,132,252,0.14)",
-              border: "1px solid rgba(192,132,252,0.25)",
-              borderRadius: 6,
-              padding: "1px 7px",
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-            }}
-          >
-            {badgeText}
-          </div>
-        )}
       </div>
-
-      <PreviewButton
-        previewUrl={previewSrc}
-        isPlaying={isPlaying}
-        onToggle={onTogglePreview}
-        size={isFirst ? 36 : 32}
-        iconSize={isFirst ? 15 : 14}
-      />
-
-      <VoteControls item={item} myVote={myVote} isBusy={isBusy} onVote={onVote} large />
     </div>
   );
 });
@@ -461,72 +502,115 @@ const CompactTrackRow = memo(function CompactTrackRow({
         #{rank}
       </span>
 
-      <TrackArtwork src={artworkSrc} alt={item.track_name} size={42} radius={8} iconSize={17} />
+      <TrackArtwork src={artworkSrc} alt={item.track_name} size={44} radius={8} iconSize={17} />
 
-      <div style={{ flex: 1, minWidth: 0 }}>
+      <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+          <div style={{ minWidth: 0, maxWidth: "100%" }}>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                minWidth: 0,
+              }}
+            >
+              <span
+                style={{
+                  fontWeight: 600,
+                  fontSize: "0.9rem",
+                  lineHeight: 1.25,
+                  whiteSpace: "nowrap",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  color: played ? "#d1fae5" : "inherit",
+                }}
+              >
+                {item.track_name}
+              </span>
+
+              {played && <PlayedBadge compact />}
+
+              {djEmoji && (
+                <span
+                  title="DJ Yorumu"
+                  aria-label={`DJ yorumu ${djEmoji}`}
+                  style={{
+                    fontSize: "0.95rem",
+                    lineHeight: 1,
+                    flexShrink: 0,
+                  }}
+                >
+                  {djEmoji}
+                </span>
+              )}
+            </div>
+
+            <div
+              style={{
+                fontSize: "0.76rem",
+                color: "var(--text-secondary)",
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                marginTop: 1,
+              }}
+            >
+              {item.artist_name}
+            </div>
+          </div>
+
+          <PreviewButton
+            previewUrl={previewSrc}
+            isPlaying={isPlaying}
+            onToggle={onTogglePreview}
+            size={28}
+            iconSize={12}
+          />
+        </div>
+
         <div
           style={{
             display: "flex",
             alignItems: "center",
-            gap: 6,
+            justifyContent: "space-between",
+            gap: 8,
             minWidth: 0,
+            minHeight: 22,
           }}
         >
-          <span
-            style={{
-              fontWeight: 600,
-              fontSize: "0.9rem",
-              lineHeight: 1.25,
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              color: played ? "#d1fae5" : "inherit",
-            }}
-          >
-            {item.track_name}
-          </span>
-
-          {played && <PlayedBadge compact />}
-
-          {djEmoji && (
-            <span
-              title="DJ Yorumu"
-              aria-label={`DJ yorumu ${djEmoji}`}
+          {badgeText ? (
+            <div
               style={{
-                fontSize: "0.95rem",
+                display: "inline-flex",
+                alignItems: "center",
+                height: 22,
+                boxSizing: "border-box",
+                minWidth: 0,
+                flex: "0 1 auto",
+                fontSize: "0.72rem",
                 lineHeight: 1,
-                flexShrink: 0,
+                color: "#e9d5ff",
+                background: "rgba(192,132,252,0.14)",
+                border: "1px solid rgba(192,132,252,0.25)",
+                borderRadius: 6,
+                padding: "0 7px",
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
               }}
             >
-              {djEmoji}
-            </span>
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {badgeText}
+              </span>
+            </div>
+          ) : (
+            <span />
           )}
-        </div>
 
-        <div
-          style={{
-            fontSize: "0.76rem",
-            color: "var(--text-secondary)",
-            whiteSpace: "nowrap",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            marginTop: 2,
-          }}
-        >
-          {item.artist_name}
-          {badgeText ? ` • ${badgeText}` : ""}
+          <VoteControls item={item} myVote={myVote} isBusy={isBusy} onVote={onVote} />
         </div>
       </div>
-
-      <PreviewButton
-        previewUrl={previewSrc}
-        isPlaying={isPlaying}
-        onToggle={onTogglePreview}
-        size={32}
-        iconSize={14}
-      />
-
-      <VoteControls item={item} myVote={myVote} isBusy={isBusy} onVote={onVote} />
     </div>
   );
 });
@@ -1071,40 +1155,32 @@ export default function EventRequestsPage() {
                     whiteSpace: "nowrap",
                   }}
                 >
-                  TOP {topFiveRequests.length} • CANLI SAHNE
+                  TOP {topFiveRequests.length}
                 </span>
               </div>
 
-              <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
-                <span
-                  className="font-mono-num"
-                  style={{ fontSize: "0.7rem", color: "var(--text-secondary)" }}
-                >
-                  EN ÇOK OY ALANLAR
-                </span>
-
-                <button
-                  type="button"
-                  className="dj-btn dj-btn-secondary"
-                  onClick={handleManualRefresh}
-                  disabled={refreshing}
-                  aria-label="Listeyi yenile"
-                  title="Listeyi yenile"
-                  style={{
-                    height: 26,
-                    padding: "0 8px",
-                    fontSize: "0.7rem",
-                    fontWeight: 700,
-                    borderRadius: 8,
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 4,
-                  }}
-                >
-                  <RefreshCw size={12} className={refreshing ? "refresh-spin" : undefined} />
-                  <span>{refreshing ? "Yenileniyor" : "Yenile"}</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                className="dj-btn dj-btn-secondary"
+                onClick={handleManualRefresh}
+                disabled={refreshing}
+                aria-label="Listeyi yenile"
+                title="Listeyi yenile"
+                style={{
+                  height: 26,
+                  padding: "0 8px",
+                  fontSize: "0.7rem",
+                  fontWeight: 700,
+                  borderRadius: 8,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 4,
+                  flexShrink: 0,
+                }}
+              >
+                <RefreshCw size={12} className={refreshing ? "refresh-spin" : undefined} />
+                <span>{refreshing ? "Yenileniyor" : "Yenile"}</span>
+              </button>
             </div>
 
             <div style={{ display: "grid", gap: 9 }}>
