@@ -1,31 +1,39 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
+  Search,
+  Music,
+  Play,
+  Pause,
+  Plus,
   ArrowLeft,
   CheckCircle2,
-  Music,
-  Pause,
-  Play,
-  Plus,
-  Search,
   Send,
-  ThumbsUp,
   X,
+  ThumbsUp,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import EventHeader from "../components/EventHeader";
+
+function normalizeText(value) {
+  return String(value || "")
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
+function getTrackUniqueKey(track, index = 0) {
+  if (track?.spotify_track_id) return `sp:${track.spotify_track_id}`;
+  const title = normalizeText(track?.track_name);
+  const artist = normalizeText(track?.artist_name);
+  if (title || artist) return `ta:${title}::${artist}`;
+  return `idx:${index}`;
+}
 
 function extractMissingColumn(message) {
   if (!message) return null;
   const match = message.match(/Could not find the '([^']+)' column/i);
   return match ? match[1] : null;
-}
-
-function getTrackUniqueKey(track, index = 0) {
-  if (track?.spotify_track_id) return String(track.spotify_track_id);
-  const t = String(track?.track_name || "").trim().toLowerCase();
-  const a = String(track?.artist_name || "").trim().toLowerCase();
-  return `${t}__${a}__${index}`;
 }
 
 export default function RequestSongPage() {
@@ -37,9 +45,10 @@ export default function RequestSongPage() {
   const [notFound, setNotFound] = useState(false);
 
   const [existingRequests, setExistingRequests] = useState([]);
+
   const [searchQuery, setSearchQuery] = useState("");
-  const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
+  const [results, setResults] = useState([]);
   const [searchError, setSearchError] = useState("");
 
   const [selectedTrackKey, setSelectedTrackKey] = useState("");
@@ -60,22 +69,13 @@ export default function RequestSongPage() {
   }
 
   useEffect(() => {
-    return () => {
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current.currentTime = 0;
-      }
-    };
-  }, []);
-
-  useEffect(() => {
     let active = true;
 
-    async function loadEventAndRequests() {
+    async function loadEventAndExisting() {
       setLoadingEvent(true);
       setNotFound(false);
 
-      const { data: evData, error: evErr } = await supabase
+      const { data, error } = await supabase
         .from("events")
         .select("*")
         .eq("slug", slug)
@@ -83,46 +83,44 @@ export default function RequestSongPage() {
 
       if (!active) return;
 
-      if (evErr || !evData) {
+      if (error || !data) {
         setNotFound(true);
         setLoadingEvent(false);
         return;
       }
 
-      setEventInfo(evData);
+      setEventInfo(data);
 
       const { data: reqRows } = await supabase
         .from("song_requests")
-        .select("*")
-        .eq("event_id", evData.id);
+        .select("id, spotify_track_id, track_name, artist_name, score")
+        .eq("event_id", data.id);
 
       if (!active) return;
-      setExistingRequests(Array.isArray(reqRows) ? reqRows : []);
+      setExistingRequests(reqRows || []);
       setLoadingEvent(false);
     }
 
     if (slug) {
-      loadEventAndRequests();
+      loadEventAndExisting();
     }
 
     return () => {
       active = false;
+      stopPreviewAudio();
     };
   }, [slug]);
 
   const existingByKey = useMemo(() => {
     const map = new Map();
     for (const row of existingRequests) {
-      if (row?.spotify_track_id) {
-        map.set(String(row.spotify_track_id), row);
+      if (row.spotify_track_id) {
+        map.set(`sp:${row.spotify_track_id}`, row);
       }
-      const norm = `${String(row?.track_name || "").trim().toLowerCase()}__${String(
-        row?.artist_name || ""
-      )
-        .trim()
-        .toLowerCase()}`;
-      if (norm !== "__") {
-        map.set(norm, row);
+      const title = normalizeText(row.track_name);
+      const artist = normalizeText(row.artist_name);
+      if (title || artist) {
+        map.set(`ta:${title}::${artist}`, row);
       }
     }
     return map;
@@ -137,68 +135,57 @@ export default function RequestSongPage() {
       return;
     }
 
-    let cancelled = false;
-    setSearching(true);
-    setSearchError("");
-
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
+      setSearching(true);
+      setSearchError("");
       try {
-        const url = `https://itunes.apple.com/search?term=${encodeURIComponent(
-          q
-        )}&media=music&entity=song&limit=15`;
-        const res = await fetch(url);
-        if (!res.ok) throw new Error("Arama servisine ulaşılamadı.");
+        const res = await fetch(
+          `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=music&entity=song&limit=15`,
+          { signal: controller.signal }
+        );
+        if (!res.ok) throw new Error("Arama servisi yanıt vermedi.");
         const json = await res.json();
-        if (cancelled) return;
-
-        const mapped = (json?.results || []).map((item) => ({
+        const mapped = (json.results || []).map((item) => ({
           spotify_track_id: item.trackId ? String(item.trackId) : null,
-          track_name: item.trackName || "Bilinmeyen Şarkı",
-          artist_name: item.artistName || "Bilinmeyen Sanatçı",
-          album_name: item.collectionName || null,
+          track_name: item.trackName || "",
+          artist_name: item.artistName || "",
+          album_name: item.collectionName || "",
           artwork_url: item.artworkUrl100
-            ? String(item.artworkUrl100).replace("100x100bb", "300x300bb")
-            : null,
-          preview_url: item.previewUrl || null,
+            ? item.artworkUrl100.replace("100x100bb", "300x300bb")
+            : "",
+          preview_url: item.previewUrl || "",
         }));
-
         setResults(mapped);
-      } catch {
-        if (!cancelled) {
-          setSearchError("Şarkılar aranırken bir hata oluştu.");
-          setResults([]);
+      } catch (err) {
+        if (err.name !== "AbortError") {
+          setSearchError("Şarkı araması yapılamadı. Tekrar dene.");
         }
       } finally {
-        if (!cancelled) {
-          setSearching(false);
-        }
+        setSearching(false);
       }
-    }, 300);
+    }, 320);
 
     return () => {
-      cancelled = true;
+      controller.abort();
       clearTimeout(timer);
     };
   }, [searchQuery]);
 
   function handleSelectTrack(key) {
     setSubmitError("");
-    if (selectedTrackKey === key) {
-      setSelectedTrackKey("");
-      return;
-    }
-    setSelectedTrackKey(key);
-    setRequesterName("");
-    setRequestMessage("");
+    setSelectedTrackKey((prev) => (prev === key ? "" : key));
   }
 
   function handleTogglePreview(e, key, previewUrl) {
     e.stopPropagation();
     if (!previewUrl) return;
+
     if (playingKey === key) {
       stopPreviewAudio();
       return;
     }
+
     if (audioRef.current) {
       audioRef.current.pause();
     }
@@ -304,9 +291,8 @@ export default function RequestSongPage() {
     width: "100%",
     maxWidth: 640,
     margin: "0 auto",
-    padding: "12px 10px 44px",
+    padding: "14px 12px 48px",
     boxSizing: "border-box",
-    overflowX: "clip",
   };
 
   if (loadingEvent) {
@@ -356,15 +342,25 @@ export default function RequestSongPage() {
             display: "inline-flex",
             alignItems: "center",
             gap: 6,
-            fontSize: "0.82rem",
+            fontSize: "0.84rem",
           }}
         >
-          <ArrowLeft size={14} />
+          <ArrowLeft size={15} />
           İstek Listesine Dön
         </Link>
+
+        <span
+          className="font-mono-num"
+          style={{
+            fontSize: "0.72rem",
+            color: "var(--text-secondary)",
+          }}
+        >
+          YENİ İSTEK
+        </span>
       </EventHeader>
 
-      <section className="dj-card" style={{ padding: 12, marginBottom: 12, boxSizing: "border-box" }}>
+      <section className="dj-card" style={{ padding: 14, marginBottom: 14 }}>
         <div style={{ position: "relative", width: "100%" }}>
           <input
             className="dj-input"
@@ -376,18 +372,17 @@ export default function RequestSongPage() {
             style={{
               width: "100%",
               fontSize: "16px",
-              minHeight: 42,
-              paddingLeft: 36,
-              paddingRight: searchQuery ? 36 : 12,
-              boxSizing: "border-box",
+              minHeight: 44,
+              paddingLeft: 38,
+              paddingRight: searchQuery ? 38 : 12,
             }}
           />
           <Search
-            size={16}
+            size={17}
             color="var(--text-secondary)"
             style={{
               position: "absolute",
-              left: 11,
+              left: 12,
               top: "50%",
               transform: "translateY(-50%)",
               pointerEvents: "none",
@@ -431,7 +426,7 @@ export default function RequestSongPage() {
           <div
             className="dj-card"
             style={{
-              padding: 18,
+              padding: 20,
               textAlign: "center",
               color: "var(--text-secondary)",
               fontSize: "0.88rem",
@@ -446,15 +441,7 @@ export default function RequestSongPage() {
             const key = getTrackUniqueKey(track, idx);
             const isSelected = selectedTrackKey === key;
             const isPlaying = playingKey === key;
-            const normLookup = `${String(track.track_name || "").trim().toLowerCase()}__${String(
-              track.artist_name || ""
-            )
-              .trim()
-              .toLowerCase()}`;
-            const duplicateItem =
-              (track.spotify_track_id && existingByKey.get(String(track.spotify_track_id))) ||
-              existingByKey.get(normLookup) ||
-              null;
+            const duplicateItem = existingByKey.get(key) || null;
 
             return (
               <Fragment key={key}>
@@ -470,13 +457,12 @@ export default function RequestSongPage() {
                   }}
                   className="dj-card"
                   style={{
-                    padding: "9px 10px",
+                    padding: "10px 12px",
                     display: "flex",
                     alignItems: "center",
                     gap: 10,
                     cursor: "pointer",
                     minWidth: 0,
-                    boxSizing: "border-box",
                     borderColor: isSelected ? "rgba(192,132,252,0.8)" : undefined,
                     background: isSelected ? "rgba(168,85,247,0.14)" : undefined,
                   }}
@@ -488,8 +474,8 @@ export default function RequestSongPage() {
                       loading="lazy"
                       decoding="async"
                       style={{
-                        width: 42,
-                        height: 42,
+                        width: 44,
+                        height: 44,
                         borderRadius: 8,
                         objectFit: "cover",
                         flexShrink: 0,
@@ -498,8 +484,8 @@ export default function RequestSongPage() {
                   ) : (
                     <div
                       style={{
-                        width: 42,
-                        height: 42,
+                        width: 44,
+                        height: 44,
                         borderRadius: 8,
                         background: "rgba(255,255,255,0.06)",
                         display: "grid",
@@ -507,7 +493,7 @@ export default function RequestSongPage() {
                         flexShrink: 0,
                       }}
                     >
-                      <Music size={17} />
+                      <Music size={18} />
                     </div>
                   )}
 
@@ -515,10 +501,10 @@ export default function RequestSongPage() {
                     <div
                       style={{
                         fontWeight: 600,
-                        fontSize: "0.88rem",
-                        lineHeight: 1.25,
-                        wordBreak: "break-word",
-                        overflowWrap: "anywhere",
+                        fontSize: "0.92rem",
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
                       }}
                     >
                       {track.track_name}
@@ -527,7 +513,6 @@ export default function RequestSongPage() {
                       style={{
                         display: "flex",
                         alignItems: "center",
-                        flexWrap: "wrap",
                         gap: 6,
                         marginTop: 2,
                         minWidth: 0,
@@ -535,10 +520,11 @@ export default function RequestSongPage() {
                     >
                       <span
                         style={{
-                          fontSize: "0.76rem",
+                          fontSize: "0.78rem",
                           color: "var(--text-secondary)",
-                          wordBreak: "break-word",
-                          overflowWrap: "anywhere",
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
                         }}
                       >
                         {track.artist_name}
@@ -546,12 +532,13 @@ export default function RequestSongPage() {
                       {duplicateItem && (
                         <span
                           style={{
-                            fontSize: "0.66rem",
+                            fontSize: "0.68rem",
                             fontWeight: 600,
                             padding: "1px 6px",
                             borderRadius: 999,
                             background: "rgba(192,132,252,0.16)",
                             color: "#e9d5ff",
+                            whiteSpace: "nowrap",
                             flexShrink: 0,
                           }}
                         >
@@ -566,10 +553,9 @@ export default function RequestSongPage() {
                       type="button"
                       className="dj-btn dj-btn-secondary"
                       style={{
-                        width: 30,
-                        height: 30,
+                        width: 34,
+                        height: 34,
                         padding: 0,
-                        borderRadius: 8,
                         flexShrink: 0,
                         display: "grid",
                         placeItems: "center",
@@ -577,20 +563,20 @@ export default function RequestSongPage() {
                       onClick={(e) => handleTogglePreview(e, key, track.preview_url)}
                       aria-label={isPlaying ? "Durdur" : "Dinle"}
                     >
-                      {isPlaying ? <Pause size={13} /> : <Play size={13} />}
+                      {isPlaying ? <Pause size={14} /> : <Play size={14} />}
                     </button>
                   )}
 
                   <div
                     style={{
-                      width: 22,
+                      width: 24,
                       display: "grid",
                       placeItems: "center",
                       flexShrink: 0,
                       color: isSelected ? "#c084fc" : "var(--text-secondary)",
                     }}
                   >
-                    {isSelected ? <CheckCircle2 size={18} /> : <Plus size={16} />}
+                    {isSelected ? <CheckCircle2 size={20} /> : <Plus size={18} />}
                   </div>
                 </div>
 
@@ -622,7 +608,7 @@ export default function RequestSongPage() {
                           gap: 8,
                         }}
                       >
-                        <div style={{ fontSize: "0.82rem", color: "#fde047", lineHeight: 1.35 }}>
+                        <div style={{ fontSize: "0.84rem", color: "#fde047", lineHeight: 1.35 }}>
                           Bu şarkı zaten listede var; oy vererek destekleyebilirsin.
                         </div>
                         <Link
@@ -630,9 +616,9 @@ export default function RequestSongPage() {
                           className="dj-btn dj-btn-secondary"
                           style={{
                             textDecoration: "none",
-                            height: 34,
+                            height: 36,
                             padding: "0 12px",
-                            fontSize: "0.78rem",
+                            fontSize: "0.8rem",
                             display: "inline-flex",
                             alignItems: "center",
                             gap: 5,
@@ -656,10 +642,10 @@ export default function RequestSongPage() {
                             value={requesterName}
                             onChange={(e) => setRequesterName(e.target.value)}
                             style={{
-                              flex: "1 1 150px",
+                              flex: "1 1 160px",
                               minWidth: 0,
                               fontSize: "15px",
-                              height: 36,
+                              height: 38,
                               padding: "0 10px",
                             }}
                           />
@@ -671,10 +657,10 @@ export default function RequestSongPage() {
                             value={requestMessage}
                             onChange={(e) => setRequestMessage(e.target.value)}
                             style={{
-                              flex: "2 1 190px",
+                              flex: "2 1 210px",
                               minWidth: 0,
                               fontSize: "15px",
-                              height: 36,
+                              height: 38,
                               padding: "0 10px",
                             }}
                           />
@@ -686,15 +672,16 @@ export default function RequestSongPage() {
                             className="dj-btn dj-btn-primary"
                             disabled={submitting}
                             style={{
-                              height: 36,
-                              padding: "0 14px",
-                              fontSize: "0.82rem",
+                              height: 38,
+                              padding: "0 16px",
+                              fontSize: "0.84rem",
                               display: "inline-flex",
                               alignItems: "center",
                               gap: 6,
+                              whiteSpace: "nowrap",
                             }}
                           >
-                            <Send size={13} />
+                            <Send size={14} />
                             {submitting ? "Gönderiliyor..." : "İsteği Gönder"}
                           </button>
                         </div>

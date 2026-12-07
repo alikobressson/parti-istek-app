@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { QRCodeCanvas } from "qrcode.react";
 import {
@@ -17,11 +17,18 @@ import {
   Upload,
   Image as ImageIcon,
   ListMusic,
+  Music,
   Clock,
   Printer,
+  Eraser,
+  Play,
+  Pause,
+  CheckCircle2,
+  Crown,
+  Flame,
+  RefreshCw,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
-import SharedRequestsBoard from "../components/SharedRequestsBoard";
 
 const COVER_BUCKET = "event-covers";
 
@@ -30,6 +37,12 @@ const DJ_REACTIONS = [
   { key: "disliked", emoji: "👎", label: "Beğenmedim" },
   { key: "surprised", emoji: "😮", label: "Şaşırdım" },
 ];
+
+const DJ_REACTION_EMOJI = {
+  liked: "👍",
+  disliked: "👎",
+  surprised: "😮",
+};
 
 function slugifyTitle(title) {
   const trMap = {
@@ -127,9 +140,638 @@ function extractMissingColumn(message) {
   return match ? match[1] : null;
 }
 
+function getArtworkSrc(item) {
+  const raw =
+    item?.artwork_url ||
+    item?.album_art_url ||
+    item?.cover_url ||
+    item?.artworkUrl ||
+    "";
+  return typeof raw === "string" ? raw.trim() : "";
+}
+
+function getPreviewSrc(item) {
+  const raw = item?.preview_url || item?.previewUrl || "";
+  return typeof raw === "string" ? raw.trim() : "";
+}
+
 function isTrackPlayed(item) {
   return Boolean(item?.is_played ?? item?.isPlayed ?? item?.played);
 }
+
+function getDjEmoji(item) {
+  const key = item?.dj_reaction || item?.djReaction || item?.dj_comment || "";
+  if (DJ_REACTION_EMOJI[key]) return DJ_REACTION_EMOJI[key];
+  if (key === "👍" || key === "👎" || key === "😮") return key;
+  return null;
+}
+
+function getRequesterBadgeText(item) {
+  const name = String(item?.requester_name || "").trim();
+  const msg = String(item?.message || "").trim();
+  if (name && msg && !name.includes(msg)) {
+    return `${name} • "${msg}"`;
+  }
+  return name || (msg ? `"${msg}"` : "");
+}
+
+function hasRequesterNote(item) {
+  return Boolean(
+    String(item?.requester_name || "").trim() || String(item?.message || "").trim()
+  );
+}
+
+const PlayedBadge = memo(function PlayedBadge({ compact = false }) {
+  return (
+    <span
+      title="Çalındı"
+      aria-label="Çalındı"
+      className="font-mono-num"
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 3,
+        padding: compact ? "1px 6px" : "2px 7px",
+        borderRadius: 999,
+        fontSize: compact ? "0.65rem" : "0.68rem",
+        fontWeight: 700,
+        lineHeight: 1.2,
+        flexShrink: 0,
+        background: "rgba(16,185,129,0.16)",
+        border: "1px solid rgba(52,211,153,0.42)",
+        color: "#6ee7b7",
+      }}
+    >
+      <CheckCircle2 size={compact ? 11 : 12} strokeWidth={2.5} />
+      <span>Çalındı</span>
+    </span>
+  );
+});
+
+const TrackArtwork = memo(function TrackArtwork({
+  src,
+  alt,
+  size = 42,
+  radius = 8,
+  iconSize = 17,
+  highlight = false,
+}) {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
+  if (!src || failed) {
+    return (
+      <div
+        style={{
+          width: size,
+          height: size,
+          borderRadius: radius,
+          background: highlight ? "rgba(192,132,252,0.14)" : "rgba(255,255,255,0.06)",
+          border: highlight
+            ? "1px solid rgba(192,132,252,0.38)"
+            : "1px solid rgba(255,255,255,0.08)",
+          display: "grid",
+          placeItems: "center",
+          flexShrink: 0,
+          color: highlight ? "#e9d5ff" : "var(--text-secondary)",
+        }}
+      >
+        <Music size={iconSize} />
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      decoding="async"
+      onError={() => setFailed(true)}
+      style={{
+        width: size,
+        height: size,
+        borderRadius: radius,
+        objectFit: "cover",
+        display: "block",
+        flexShrink: 0,
+        border: highlight
+          ? "1px solid rgba(192,132,252,0.45)"
+          : "1px solid rgba(255,255,255,0.1)",
+        boxShadow: highlight ? "0 6px 18px rgba(0,0,0,0.35)" : "none",
+      }}
+    />
+  );
+});
+
+const PreviewButton = memo(function PreviewButton({
+  previewUrl,
+  isPlaying,
+  onToggle,
+  size = 32,
+  iconSize = 14,
+}) {
+  if (!previewUrl) return null;
+
+  return (
+    <button
+      type="button"
+      className="dj-btn dj-btn-secondary"
+      onClick={(e) => {
+        e.stopPropagation();
+        onToggle(previewUrl);
+      }}
+      aria-label={isPlaying ? "Önizlemeyi durdur" : "Önizlemeyi dinle"}
+      title={isPlaying ? "Durdur" : "Dinle"}
+      style={{
+        width: size,
+        height: size,
+        padding: 0,
+        flexShrink: 0,
+        display: "grid",
+        placeItems: "center",
+        borderColor: isPlaying ? "rgba(192,132,252,0.8)" : "rgba(255,255,255,0.16)",
+        background: isPlaying ? "rgba(168,85,247,0.22)" : "rgba(255,255,255,0.04)",
+        color: isPlaying ? "#f3e8ff" : "var(--text-secondary)",
+      }}
+    >
+      {isPlaying ? <Pause size={iconSize} /> : <Play size={iconSize} />}
+    </button>
+  );
+});
+
+const AdminActionControls = memo(function AdminActionControls({
+  item,
+  played,
+  busy,
+  onTogglePlayed,
+  onSetReaction,
+  onClearNote,
+  onRemove,
+  large = false,
+}) {
+  const activeReaction = item?.dj_reaction || item?.djReaction || null;
+  const noteExists = hasRequesterNote(item);
+  const btnHeight = large ? 32 : 28;
+  const rxWidth = large ? 30 : 28;
+
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        flexWrap: "wrap",
+        justifyContent: "flex-end",
+        gap: 5,
+        flexShrink: 0,
+      }}
+    >
+      {/* Oy Skoru Rozeti (İstek sayfasındaki skor görünümü ile uyumlu) */}
+      <span
+        className="font-mono-num"
+        title="Toplam Oy Puanı"
+        style={{
+          minWidth: large ? 34 : 30,
+          height: btnHeight,
+          padding: "0 7px",
+          borderRadius: 8,
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          fontWeight: 800,
+          fontSize: large ? "0.9rem" : "0.82rem",
+          background:
+            (item.score ?? 0) > 0
+              ? "rgba(192,132,252,0.16)"
+              : "rgba(255,255,255,0.05)",
+          border:
+            (item.score ?? 0) > 0
+              ? "1px solid rgba(192,132,252,0.34)"
+              : "1px solid rgba(255,255,255,0.1)",
+          color: (item.score ?? 0) > 0 ? "#f3e8ff" : "var(--text-secondary)",
+        }}
+      >
+        {item.score ?? 0} oy
+      </span>
+
+      {/* Çalındı İşaretle */}
+      <button
+        type="button"
+        className="dj-btn dj-btn-secondary"
+        disabled={busy}
+        onClick={() => onTogglePlayed(item)}
+        aria-label={played ? "Çalındı işaretini kaldır" : "Çalındı olarak işaretle"}
+        title={played ? "Çalındı işaretini kaldır" : "Çalındı olarak işaretle"}
+        style={{
+          height: btnHeight,
+          padding: "0 8px",
+          fontSize: "0.74rem",
+          fontWeight: 600,
+          color: played ? "#6ee7b7" : "var(--text-secondary)",
+          borderColor: played
+            ? "rgba(52,211,153,0.65)"
+            : "rgba(255,255,255,0.16)",
+          background: played
+            ? "rgba(16,185,129,0.18)"
+            : "rgba(255,255,255,0.04)",
+          display: "inline-flex",
+          alignItems: "center",
+          gap: 4,
+        }}
+      >
+        <CheckCircle2 size={13} />
+        <span>{played ? "Çalındı" : "Çal"}</span>
+      </button>
+
+      {/* DJ Emoji Tepkileri */}
+      {DJ_REACTIONS.map((rx) => {
+        const isSelected = activeReaction === rx.key;
+        return (
+          <button
+            key={rx.key}
+            type="button"
+            className="dj-btn dj-btn-secondary"
+            disabled={busy}
+            onClick={() => onSetReaction(item, rx.key)}
+            aria-label={rx.label}
+            title={rx.label}
+            style={{
+              width: rxWidth,
+              height: btnHeight,
+              padding: 0,
+              fontSize: "0.88rem",
+              display: "grid",
+              placeItems: "center",
+              borderColor: isSelected ? "rgba(192,132,252,0.85)" : "rgba(255,255,255,0.14)",
+              background: isSelected ? "rgba(168,85,247,0.26)" : "rgba(255,255,255,0.03)",
+            }}
+          >
+            {rx.emoji}
+          </button>
+        );
+      })}
+
+      {/* İsim / Mesaj Temizle */}
+      {noteExists && (
+        <button
+          type="button"
+          className="dj-btn dj-btn-secondary"
+          disabled={busy}
+          onClick={() => onClearNote(item)}
+          title="İsim ve mesajı sil"
+          aria-label="İsim ve mesajı sil"
+          style={{
+            width: rxWidth,
+            height: btnHeight,
+            padding: 0,
+            color: "#fde68a",
+            borderColor: "rgba(245,158,11,0.35)",
+            display: "grid",
+            placeItems: "center",
+          }}
+        >
+          <Eraser size={13} />
+        </button>
+      )}
+
+      {/* Listeden Çıkar */}
+      <button
+        type="button"
+        className="dj-btn dj-btn-secondary"
+        disabled={busy}
+        onClick={() => onRemove(item.id, item.track_name)}
+        title="Listeden çıkar"
+        aria-label="Listeden çıkar"
+        style={{
+          width: rxWidth,
+          height: btnHeight,
+          padding: 0,
+          color: "#fda4af",
+          borderColor: "rgba(244,63,94,0.34)",
+          display: "grid",
+          placeItems: "center",
+        }}
+      >
+        <Trash2 size={13} />
+      </button>
+    </div>
+  );
+});
+
+const AdminStageTrackCard = memo(function AdminStageTrackCard({
+  item,
+  rank,
+  isBusy,
+  isPlaying,
+  onTogglePreview,
+  onTogglePlayed,
+  onSetReaction,
+  onClearNote,
+  onRemove,
+}) {
+  const isFirst = rank === 1;
+  const played = isTrackPlayed(item);
+  const artworkSrc = getArtworkSrc(item);
+  const previewSrc = getPreviewSrc(item);
+  const djEmoji = getDjEmoji(item);
+  const badgeText = getRequesterBadgeText(item);
+
+  return (
+    <div
+      style={{
+        padding: isFirst ? "11px 12px" : "9px 11px",
+        borderRadius: 12,
+        display: "flex",
+        flexWrap: "wrap",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 10,
+        minWidth: 0,
+        opacity: played ? 0.78 : 1,
+        background: played
+          ? "rgba(16,185,129,0.06)"
+          : isFirst
+          ? "linear-gradient(135deg, rgba(250,204,21,0.14), rgba(168,85,247,0.22))"
+          : "rgba(255,255,255,0.045)",
+        border: played
+          ? "1px solid rgba(52,211,153,0.32)"
+          : isFirst
+          ? "1px solid rgba(250,204,21,0.52)"
+          : "1px solid rgba(192,132,252,0.22)",
+      }}
+    >
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 10,
+          flex: "1 1 240px",
+          minWidth: 0,
+        }}
+      >
+        <div
+          className="font-mono-num"
+          style={{
+            width: isFirst ? 30 : 26,
+            height: isFirst ? 30 : 26,
+            borderRadius: 8,
+            display: "grid",
+            placeItems: "center",
+            flexShrink: 0,
+            fontWeight: 800,
+            fontSize: isFirst ? "0.84rem" : "0.78rem",
+            background: isFirst ? "rgba(250,204,21,0.22)" : "rgba(192,132,252,0.16)",
+            color: isFirst ? "#fde047" : "#e9d5ff",
+            border: isFirst
+              ? "1px solid rgba(250,204,21,0.45)"
+              : "1px solid rgba(192,132,252,0.28)",
+          }}
+        >
+          {isFirst ? <Crown size={15} /> : `#${rank}`}
+        </div>
+
+        <TrackArtwork
+          src={artworkSrc}
+          alt={item.track_name}
+          size={isFirst ? 58 : 50}
+          radius={10}
+          iconSize={20}
+          highlight={!played}
+        />
+
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+              minWidth: 0,
+            }}
+          >
+            <span
+              style={{
+                fontWeight: 700,
+                fontSize: isFirst ? "1rem" : "0.94rem",
+                lineHeight: 1.25,
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                color: played ? "#d1fae5" : isFirst ? "#fef9c3" : "inherit",
+              }}
+            >
+              {item.track_name}
+            </span>
+
+            {played && <PlayedBadge />}
+
+            {djEmoji && (
+              <span
+                title="DJ Yorumu"
+                aria-label={`DJ yorumu ${djEmoji}`}
+                style={{
+                  fontSize: isFirst ? "1.1rem" : "1rem",
+                  lineHeight: 1,
+                  flexShrink: 0,
+                }}
+              >
+                {djEmoji}
+              </span>
+            )}
+          </div>
+
+          <div
+            style={{
+              fontSize: isFirst ? "0.82rem" : "0.78rem",
+              color: "var(--text-secondary)",
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              marginTop: 2,
+            }}
+          >
+            {item.artist_name}
+          </div>
+
+          {badgeText && (
+            <div
+              style={{
+                marginTop: 4,
+                display: "inline-block",
+                maxWidth: "100%",
+                fontSize: "0.72rem",
+                color: "#e9d5ff",
+                background: "rgba(192,132,252,0.14)",
+                border: "1px solid rgba(192,132,252,0.25)",
+                borderRadius: 6,
+                padding: "1px 7px",
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+              }}
+            >
+              {badgeText}
+            </div>
+          )}
+        </div>
+
+        <PreviewButton
+          previewUrl={previewSrc}
+          isPlaying={isPlaying}
+          onToggle={onTogglePreview}
+          size={isFirst ? 36 : 32}
+          iconSize={isFirst ? 15 : 14}
+        />
+      </div>
+
+      <AdminActionControls
+        item={item}
+        played={played}
+        busy={isBusy}
+        onTogglePlayed={onTogglePlayed}
+        onSetReaction={onSetReaction}
+        onClearNote={onClearNote}
+        onRemove={onRemove}
+        large
+      />
+    </div>
+  );
+});
+
+const AdminCompactTrackRow = memo(function AdminCompactTrackRow({
+  item,
+  rank,
+  isBusy,
+  isPlaying,
+  onTogglePreview,
+  onTogglePlayed,
+  onSetReaction,
+  onClearNote,
+  onRemove,
+}) {
+  const played = isTrackPlayed(item);
+  const artworkSrc = getArtworkSrc(item);
+  const previewSrc = getPreviewSrc(item);
+  const djEmoji = getDjEmoji(item);
+  const badgeText = getRequesterBadgeText(item);
+
+  return (
+    <div
+      className="dj-card"
+      style={{
+        padding: "8px 10px",
+        display: "flex",
+        flexWrap: "wrap",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 10,
+        minWidth: 0,
+        opacity: played ? 0.74 : 1,
+        borderColor: played ? "rgba(52,211,153,0.28)" : undefined,
+      }}
+    >
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 10,
+          flex: "1 1 240px",
+          minWidth: 0,
+        }}
+      >
+        <span
+          className="font-mono-num"
+          style={{
+            width: 22,
+            textAlign: "center",
+            fontSize: "0.74rem",
+            color: "var(--text-secondary)",
+            flexShrink: 0,
+          }}
+        >
+          #{rank}
+        </span>
+
+        <TrackArtwork src={artworkSrc} alt={item.track_name} size={42} radius={8} iconSize={17} />
+
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+              minWidth: 0,
+            }}
+          >
+            <span
+              style={{
+                fontWeight: 600,
+                fontSize: "0.9rem",
+                lineHeight: 1.25,
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                color: played ? "#d1fae5" : "inherit",
+              }}
+            >
+              {item.track_name}
+            </span>
+
+            {played && <PlayedBadge compact />}
+
+            {djEmoji && (
+              <span
+                title="DJ Yorumu"
+                aria-label={`DJ yorumu ${djEmoji}`}
+                style={{
+                  fontSize: "0.95rem",
+                  lineHeight: 1,
+                  flexShrink: 0,
+                }}
+              >
+                {djEmoji}
+              </span>
+            )}
+          </div>
+
+          <div
+            style={{
+              fontSize: "0.76rem",
+              color: "var(--text-secondary)",
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              marginTop: 2,
+            }}
+          >
+            {item.artist_name}
+            {badgeText ? ` • ${badgeText}` : ""}
+          </div>
+        </div>
+
+        <PreviewButton
+          previewUrl={previewSrc}
+          isPlaying={isPlaying}
+          onToggle={onTogglePreview}
+          size={32}
+          iconSize={14}
+        />
+      </div>
+
+      <AdminActionControls
+        item={item}
+        played={played}
+        busy={isBusy}
+        onTogglePlayed={onTogglePlayed}
+        onSetReaction={onSetReaction}
+        onClearNote={onClearNote}
+        onRemove={onRemove}
+      />
+    </div>
+  );
+});
 
 export default function AdminPage() {
   const [session, setSession] = useState(null);
@@ -145,6 +787,7 @@ export default function AdminPage() {
   const [openRequestsEventId, setOpenRequestsEventId] = useState(null);
   const [eventRequests, setEventRequests] = useState([]);
   const [loadingRequests, setLoadingRequests] = useState(false);
+  const [refreshingRequests, setRefreshingRequests] = useState(false);
   const [updatingRequestId, setUpdatingRequestId] = useState(null);
   const [playingPreviewUrl, setPlayingPreviewUrl] = useState("");
 
@@ -171,14 +814,15 @@ export default function AdminPage() {
   const [copiedSlug, setCopiedSlug] = useState("");
 
   const audioRef = useRef(null);
+  const realtimeTimerRef = useRef(null);
 
-  function stopPreviewAudio() {
+  const stopPreviewAudio = useCallback(() => {
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
     }
     setPlayingPreviewUrl("");
-  }
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -189,22 +833,28 @@ export default function AdminPage() {
     };
   }, []);
 
-  function handleTogglePreview(previewUrl) {
-    if (!previewUrl) return;
-    if (playingPreviewUrl === previewUrl) {
-      stopPreviewAudio();
-      return;
-    }
-    if (audioRef.current) {
-      audioRef.current.pause();
-    }
-    const audio = new Audio(previewUrl);
-    audio.onended = () => setPlayingPreviewUrl("");
-    audio.onerror = () => setPlayingPreviewUrl("");
-    audioRef.current = audio;
-    setPlayingPreviewUrl(previewUrl);
-    audio.play().catch(() => setPlayingPreviewUrl(""));
-  }
+  const handleTogglePreview = useCallback(
+    (previewUrl) => {
+      if (!previewUrl) return;
+
+      if (playingPreviewUrl === previewUrl) {
+        stopPreviewAudio();
+        return;
+      }
+
+      if (audioRef.current) {
+        audioRef.current.pause();
+      }
+
+      const audio = new Audio(previewUrl);
+      audio.onended = () => setPlayingPreviewUrl("");
+      audio.onerror = () => setPlayingPreviewUrl("");
+      audioRef.current = audio;
+      setPlayingPreviewUrl(previewUrl);
+      audio.play().catch(() => setPlayingPreviewUrl(""));
+    },
+    [playingPreviewUrl, stopPreviewAudio]
+  );
 
   useEffect(() => {
     let active = true;
@@ -275,7 +925,21 @@ export default function AdminPage() {
       setOpenRequestsEventId(null);
       setEventRequests([]);
     }
-  }, [session]);
+  }, [session, stopPreviewAudio]);
+
+  const fetchEventRequestsSilent = useCallback(async (eventId) => {
+    if (!eventId) return;
+    const { data, error: reqErr } = await supabase
+      .from("song_requests")
+      .select("*")
+      .eq("event_id", eventId)
+      .order("score", { ascending: false })
+      .order("created_at", { ascending: true });
+
+    if (!reqErr && Array.isArray(data)) {
+      setEventRequests(data);
+    }
+  }, []);
 
   async function loadEventRequests(eventId) {
     setLoadingRequests(true);
@@ -297,6 +961,52 @@ export default function AdminPage() {
     setLoadingRequests(false);
   }
 
+  useEffect(() => {
+    if (!openRequestsEventId) return;
+
+    const scheduleRefresh = () => {
+      if (realtimeTimerRef.current) {
+        clearTimeout(realtimeTimerRef.current);
+      }
+      realtimeTimerRef.current = setTimeout(() => {
+        fetchEventRequestsSilent(openRequestsEventId);
+      }, 400);
+    };
+
+    const channel = supabase
+      .channel(`admin-event-requests-${openRequestsEventId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "song_requests",
+          filter: `event_id=eq.${openRequestsEventId}`,
+        },
+        scheduleRefresh
+      )
+      .subscribe();
+
+    return () => {
+      if (realtimeTimerRef.current) {
+        clearTimeout(realtimeTimerRef.current);
+      }
+      supabase.removeChannel(channel);
+    };
+  }, [openRequestsEventId, fetchEventRequestsSilent]);
+
+  async function handleManualRefreshRequests(eventId) {
+    if (!eventId || refreshingRequests) return;
+    setRefreshingRequests(true);
+    setError("");
+    try {
+      await fetchEventRequestsSilent(eventId);
+      setNotice("İstek listesi güncellendi.");
+    } finally {
+      setRefreshingRequests(false);
+    }
+  }
+
   async function handleToggleEventRequestsPanel(eventId) {
     stopPreviewAudio();
     if (openRequestsEventId === eventId) {
@@ -308,191 +1018,220 @@ export default function AdminPage() {
     await loadEventRequests(eventId);
   }
 
-  async function handleTogglePlayed(reqItem) {
-    if (!reqItem?.id || updatingRequestId) return;
-    setError("");
-    setNotice("");
-    setUpdatingRequestId(reqItem.id);
+  const handleTogglePlayed = useCallback(
+    async (reqItem) => {
+      if (!reqItem?.id || updatingRequestId) return;
+      setError("");
+      setNotice("");
+      setUpdatingRequestId(reqItem.id);
 
-    const nextPlayed = !isTrackPlayed(reqItem);
-    let payload = { is_played: nextPlayed };
+      const nextPlayed = !isTrackPlayed(reqItem);
+      let payload = { is_played: nextPlayed };
 
-    try {
-      let updatedRow = { ...reqItem, is_played: nextPlayed };
+      try {
+        let updatedRow = { ...reqItem, is_played: nextPlayed };
 
-      for (let attempt = 0; attempt < 2; attempt += 1) {
-        const { data, error: updErr } = await supabase
-          .from("song_requests")
-          .update(payload)
-          .eq("id", reqItem.id)
-          .select("*")
-          .single();
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          const { data, error: updErr } = await supabase
+            .from("song_requests")
+            .update(payload)
+            .eq("id", reqItem.id)
+            .select("*")
+            .single();
 
-        if (!updErr) {
-          updatedRow = data || updatedRow;
-          break;
+          if (!updErr) {
+            updatedRow = data || updatedRow;
+            break;
+          }
+
+          const missingCol = extractMissingColumn(updErr.message);
+          if (missingCol && Object.prototype.hasOwnProperty.call(payload, missingCol)) {
+            const nextPayload = { ...payload };
+            delete nextPayload[missingCol];
+            payload = nextPayload;
+            continue;
+          }
+
+          throw updErr;
         }
 
-        const missingCol = extractMissingColumn(updErr.message);
-        if (missingCol && Object.prototype.hasOwnProperty.call(payload, missingCol)) {
-          const nextPayload = { ...payload };
-          delete nextPayload[missingCol];
-          payload = nextPayload;
-          continue;
+        setEventRequests((prev) =>
+          prev.map((item) =>
+            item.id === reqItem.id ? { ...item, ...updatedRow, is_played: nextPlayed } : item
+          )
+        );
+        setNotice(
+          nextPlayed
+            ? `"${reqItem.track_name}" çalındı olarak işaretlendi.`
+            : `"${reqItem.track_name}" çalındı işareti kaldırıldı.`
+        );
+      } catch (err) {
+        setError(`Çalındı durumu güncellenemedi${err?.message ? ` (${err.message})` : ""}.`);
+      } finally {
+        setUpdatingRequestId(null);
+      }
+    },
+    [updatingRequestId]
+  );
+
+  const handleSetDjReaction = useCallback(
+    async (reqItem, reactionKey) => {
+      if (!reqItem || updatingRequestId) return;
+      setError("");
+      setUpdatingRequestId(reqItem.id);
+
+      const currentReaction = reqItem.dj_reaction || reqItem.djReaction || null;
+      const nextReaction = currentReaction === reactionKey ? null : reactionKey;
+
+      let payload = {
+        dj_reaction: nextReaction,
+        dj_comment: nextReaction
+          ? DJ_REACTIONS.find((r) => r.key === nextReaction)?.emoji || null
+          : null,
+      };
+
+      try {
+        let updatedRow = { ...reqItem, dj_reaction: nextReaction };
+
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          const { data, error: updErr } = await supabase
+            .from("song_requests")
+            .update(payload)
+            .eq("id", reqItem.id)
+            .select("*")
+            .single();
+
+          if (!updErr) {
+            updatedRow = data || updatedRow;
+            break;
+          }
+
+          const missingCol = extractMissingColumn(updErr.message);
+          if (missingCol && Object.prototype.hasOwnProperty.call(payload, missingCol)) {
+            const nextPayload = { ...payload };
+            delete nextPayload[missingCol];
+            payload = nextPayload;
+            continue;
+          }
+
+          throw updErr;
         }
 
-        throw updErr;
+        setEventRequests((prev) =>
+          prev.map((item) =>
+            item.id === reqItem.id ? { ...item, ...updatedRow, dj_reaction: nextReaction } : item
+          )
+        );
+      } catch (err) {
+        setError(
+          `DJ tepkisi kaydedilemedi${
+            err?.message ? ` (${err.message})` : ""
+          }. Gerekirse song_requests tablosuna dj_reaction kolonu ekleyin.`
+        );
+      } finally {
+        setUpdatingRequestId(null);
+      }
+    },
+    [updatingRequestId]
+  );
+
+  const handleClearRequesterNote = useCallback(
+    async (reqItem) => {
+      if (!reqItem?.id || updatingRequestId) return;
+      setError("");
+      setNotice("");
+      setUpdatingRequestId(reqItem.id);
+
+      let payload = {
+        requester_name: null,
+        message: null,
+      };
+
+      try {
+        let updatedRow = { ...reqItem, requester_name: null, message: null };
+
+        for (let attempt = 0; attempt < 4; attempt += 1) {
+          const { data, error: updErr } = await supabase
+            .from("song_requests")
+            .update(payload)
+            .eq("id", reqItem.id)
+            .select("*")
+            .single();
+
+          if (!updErr) {
+            updatedRow = data || updatedRow;
+            break;
+          }
+
+          const missingCol = extractMissingColumn(updErr.message);
+          if (missingCol && Object.prototype.hasOwnProperty.call(payload, missingCol)) {
+            const nextPayload = { ...payload };
+            delete nextPayload[missingCol];
+            payload = nextPayload;
+            continue;
+          }
+
+          throw updErr;
+        }
+
+        setEventRequests((prev) =>
+          prev.map((item) =>
+            item.id === reqItem.id
+              ? { ...item, ...updatedRow, requester_name: null, message: null }
+              : item
+          )
+        );
+        setNotice(`"${reqItem.track_name}" şarkısındaki isim ve mesaj silindi.`);
+      } catch (err) {
+        setError(`İsim ve mesaj silinemedi${err?.message ? ` (${err.message})` : ""}.`);
+      } finally {
+        setUpdatingRequestId(null);
+      }
+    },
+    [updatingRequestId]
+  );
+
+  const handleRemoveSongRequest = useCallback(
+    async (requestId, trackName) => {
+      if (!requestId || updatingRequestId) return;
+      setError("");
+      setNotice("");
+      setUpdatingRequestId(requestId);
+
+      const { error: delErr } = await supabase
+        .from("song_requests")
+        .delete()
+        .eq("id", requestId);
+
+      setUpdatingRequestId(null);
+
+      if (delErr) {
+        setError(`"${trackName}" listeden çıkarılamadı.`);
+        return;
       }
 
-      setEventRequests((prev) =>
-        prev.map((item) =>
-          item.id === reqItem.id ? { ...item, ...updatedRow, is_played: nextPlayed } : item
-        )
-      );
-      setNotice(
-        nextPlayed
-          ? `"${reqItem.track_name}" çalındı olarak işaretlendi.`
-          : `"${reqItem.track_name}" çalındı işareti kaldırıldı.`
-      );
-    } catch (err) {
-      setError(`Çalındı durumu güncellenemedi${err?.message ? ` (${err.message})` : ""}.`);
-    } finally {
-      setUpdatingRequestId(null);
-    }
-  }
+      setEventRequests((prev) => prev.filter((item) => item.id !== requestId));
+      setNotice(`"${trackName}" istek listesinden çıkarıldı.`);
+    },
+    [updatingRequestId]
+  );
 
-  async function handleSetDjReaction(reqItem, reactionKey) {
-    if (!reqItem || updatingRequestId) return;
-    setError("");
-    setUpdatingRequestId(reqItem.id);
+  const sortedEventRequests = useMemo(() => {
+    return [...eventRequests].sort((a, b) => {
+      const scoreDiff = (b.score ?? 0) - (a.score ?? 0);
+      if (scoreDiff !== 0) return scoreDiff;
+      return new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime();
+    });
+  }, [eventRequests]);
 
-    const currentReaction = reqItem.dj_reaction || reqItem.djReaction || null;
-    const nextReaction = currentReaction === reactionKey ? null : reactionKey;
-
-    let payload = {
-      dj_reaction: nextReaction,
-      dj_comment: nextReaction
-        ? DJ_REACTIONS.find((r) => r.key === nextReaction)?.emoji || null
-        : null,
-    };
-
-    try {
-      let updatedRow = { ...reqItem, dj_reaction: nextReaction };
-
-      for (let attempt = 0; attempt < 3; attempt += 1) {
-        const { data, error: updErr } = await supabase
-          .from("song_requests")
-          .update(payload)
-          .eq("id", reqItem.id)
-          .select("*")
-          .single();
-
-        if (!updErr) {
-          updatedRow = data || updatedRow;
-          break;
-        }
-
-        const missingCol = extractMissingColumn(updErr.message);
-        if (missingCol && Object.prototype.hasOwnProperty.call(payload, missingCol)) {
-          const nextPayload = { ...payload };
-          delete nextPayload[missingCol];
-          payload = nextPayload;
-          continue;
-        }
-
-        throw updErr;
-      }
-
-      setEventRequests((prev) =>
-        prev.map((item) =>
-          item.id === reqItem.id ? { ...item, ...updatedRow, dj_reaction: nextReaction } : item
-        )
-      );
-    } catch (err) {
-      setError(
-        `DJ tepkisi kaydedilemedi${
-          err?.message ? ` (${err.message})` : ""
-        }. Gerekirse song_requests tablosuna dj_reaction kolonu ekleyin.`
-      );
-    } finally {
-      setUpdatingRequestId(null);
-    }
-  }
-
-  async function handleClearRequesterNote(reqItem) {
-    if (!reqItem?.id || updatingRequestId) return;
-    setError("");
-    setNotice("");
-    setUpdatingRequestId(reqItem.id);
-
-    let payload = {
-      requester_name: null,
-      message: null,
-    };
-
-    try {
-      let updatedRow = { ...reqItem, requester_name: null, message: null };
-
-      for (let attempt = 0; attempt < 4; attempt += 1) {
-        const { data, error: updErr } = await supabase
-          .from("song_requests")
-          .update(payload)
-          .eq("id", reqItem.id)
-          .select("*")
-          .single();
-
-        if (!updErr) {
-          updatedRow = data || updatedRow;
-          break;
-        }
-
-        const missingCol = extractMissingColumn(updErr.message);
-        if (missingCol && Object.prototype.hasOwnProperty.call(payload, missingCol)) {
-          const nextPayload = { ...payload };
-          delete nextPayload[missingCol];
-          payload = nextPayload;
-          continue;
-        }
-
-        throw updErr;
-      }
-
-      setEventRequests((prev) =>
-        prev.map((item) =>
-          item.id === reqItem.id
-            ? { ...item, ...updatedRow, requester_name: null, message: null }
-            : item
-        )
-      );
-      setNotice(`"${reqItem.track_name}" şarkısındaki isim ve mesaj silindi.`);
-    } catch (err) {
-      setError(`İsim ve mesaj silinemedi${err?.message ? ` (${err.message})` : ""}.`);
-    } finally {
-      setUpdatingRequestId(null);
-    }
-  }
-
-  async function handleRemoveSongRequest(requestId, trackName) {
-    if (!requestId || updatingRequestId) return;
-    setError("");
-    setNotice("");
-    setUpdatingRequestId(requestId);
-
-    const { error: delErr } = await supabase
-      .from("song_requests")
-      .delete()
-      .eq("id", requestId);
-
-    setUpdatingRequestId(null);
-
-    if (delErr) {
-      setError(`"${trackName}" listeden çıkarılamadı.`);
-      return;
-    }
-
-    setEventRequests((prev) => prev.filter((item) => item.id !== requestId));
-    setNotice(`"${trackName}" istek listesinden çıkarıldı.`);
-  }
+  const topFiveRequests = useMemo(
+    () => sortedEventRequests.slice(0, 5),
+    [sortedEventRequests]
+  );
+  const remainingRequests = useMemo(
+    () => sortedEventRequests.slice(5),
+    [sortedEventRequests]
+  );
 
   const sortedEvents = useMemo(() => {
     return [...events].sort((a, b) => {
@@ -718,18 +1457,9 @@ export default function AdminPage() {
     setTimeout(() => setCopiedSlug(""), 1800);
   }
 
-  const pageShellStyle = {
-    width: "100%",
-    maxWidth: 640,
-    margin: "0 auto",
-    padding: "12px 10px 40px",
-    boxSizing: "border-box",
-    overflowX: "clip",
-  };
-
   if (authLoading) {
     return (
-      <div className="page-shell" style={pageShellStyle}>
+      <div className="page-shell">
         <p style={{ color: "var(--text-secondary)" }}>Oturum kontrol ediliyor...</p>
       </div>
     );
@@ -737,15 +1467,11 @@ export default function AdminPage() {
 
   if (!session) {
     return (
-      <div className="page-shell" style={{ ...pageShellStyle, maxWidth: 440 }}>
-        <section className="dj-card" style={{ padding: 22 }}>
+      <div className="page-shell" style={{ maxWidth: 440 }}>
+        <section className="dj-card" style={{ padding: 24 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
-            <img
-              src="/images/dj-logo.png"
-              alt="Song Request Board"
-              style={{ width: 32, height: 32, borderRadius: 8, objectFit: "cover" }}
-            />
-            <h1 style={{ margin: 0, fontSize: "1.3rem" }}>DJ / Admin Girişi</h1>
+            <Disc3 size={24} color="#c084fc" />
+            <h1 style={{ margin: 0, fontSize: "1.35rem" }}>DJ / Admin Girişi</h1>
           </div>
           <p style={{ margin: "0 0 18px", color: "var(--text-secondary)", fontSize: "0.9rem" }}>
             Etkinlik oluşturmak ve istek listesini yönetmek için yetkili hesabınla giriş yap.
@@ -813,126 +1539,59 @@ export default function AdminPage() {
   }
 
   return (
-    <div className="page-shell" style={pageShellStyle}>
-      {/* EN ÜST YATAY BANNER + LOGO + UYGULAMA ADI */}
-      <div
-        className="dj-card"
-        style={{
-          position: "relative",
-          minHeight: 54,
-          padding: "8px 14px",
-          marginBottom: 12,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 10,
-          overflow: "hidden",
-          boxSizing: "border-box",
-          background:
-            "linear-gradient(90deg, rgba(15,23,42,0.96) 0%, rgba(30,27,75,0.92) 55%, rgba(15,23,42,0.96) 100%)",
-        }}
-      >
-        <img
-          src="/images/dj-banner.jpg"
-          alt=""
-          aria-hidden="true"
-          loading="eager"
-          decoding="async"
-          style={{
-            position: "absolute",
-            inset: 0,
-            width: "100%",
-            height: "100%",
-            objectFit: "cover",
-            opacity: 0.42,
-            pointerEvents: "none",
-          }}
-        />
-        <div
-          style={{
-            position: "relative",
-            zIndex: 1,
-            display: "flex",
-            alignItems: "center",
-            gap: 9,
-            minWidth: 0,
-          }}
-        >
-          <img
-            src="/images/dj-logo.png"
-            alt="Song Request Board"
-            loading="eager"
-            decoding="async"
-            style={{
-              width: 32,
-              height: 32,
-              borderRadius: 9,
-              objectFit: "cover",
-              flexShrink: 0,
-              border: "1px solid rgba(125,211,252,0.45)",
-            }}
-          />
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: "0.92rem", fontWeight: 800, color: "#f8fafc", lineHeight: 1.15 }}>
-              Parti İstek
-            </div>
-            <div style={{ fontSize: "0.68rem", color: "#cbd5e1", lineHeight: 1.15, marginTop: 1 }}>
-              DJ & Etkinlik Yönetimi
-            </div>
-          </div>
-        </div>
-      </div>
+    <div className="page-shell">
+      <style>{`
+        @keyframes spinRefresh {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
+        }
+        .refresh-spin {
+          animation: spinRefresh 0.75s linear infinite;
+        }
+      `}</style>
 
       <header
         className="dj-card"
         style={{
-          padding: "14px 16px",
-          marginBottom: 16,
+          padding: "16px 20px",
+          marginBottom: 20,
           display: "flex",
           flexWrap: "wrap",
           alignItems: "center",
           justifyContent: "space-between",
-          gap: 10,
-          boxSizing: "border-box",
+          gap: 12,
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-          <Disc3 size={22} color="#c084fc" style={{ flexShrink: 0 }} />
-          <div style={{ minWidth: 0 }}>
-            <h1 style={{ margin: 0, fontSize: "1.2rem", wordBreak: "break-word" }}>
-              Etkinlik Yönetim Paneli
-            </h1>
-            <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)", wordBreak: "break-all" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <Disc3 size={24} color="#c084fc" />
+          <div>
+            <h1 style={{ margin: 0, fontSize: "1.3rem" }}>Etkinlik Yönetim Paneli</h1>
+            <div style={{ fontSize: "0.82rem", color: "var(--text-secondary)" }}>
               {session.user?.email}
             </div>
           </div>
         </div>
 
-        <button
-          type="button"
-          className="dj-btn dj-btn-secondary"
-          onClick={handleLogout}
-          style={{ padding: "8px 12px", flexShrink: 0 }}
-        >
-          <LogOut size={15} />
+        <button type="button" className="dj-btn dj-btn-secondary" onClick={handleLogout} style={{ padding: "9px 14px" }}>
+          <LogOut size={16} />
           Çıkış Yap
         </button>
       </header>
 
       {error && (
-        <div className="dj-card" style={{ padding: 12, marginBottom: 14, borderColor: "rgba(244,63,94,0.45)", color: "#fda4af" }}>
+        <div className="dj-card" style={{ padding: 13, marginBottom: 14, borderColor: "rgba(244,63,94,0.45)", color: "#fda4af" }}>
           {error}
         </div>
       )}
       {notice && (
-        <div className="dj-card" style={{ padding: 12, marginBottom: 14, borderColor: "rgba(16,185,129,0.45)", color: "#6ee7b7" }}>
+        <div className="dj-card" style={{ padding: 13, marginBottom: 14, borderColor: "rgba(16,185,129,0.45)", color: "#6ee7b7" }}>
           {notice}
         </div>
       )}
 
-      <section style={{ display: "grid", gap: 14, marginBottom: 22 }}>
+      <section style={{ display: "grid", gap: 14, marginBottom: 24 }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <h2 style={{ margin: 0, fontSize: "1.05rem" }}>Etkinliklerim</h2>
+          <h2 style={{ margin: 0, fontSize: "1.1rem" }}>Etkinliklerim</h2>
           <span className="font-mono-num" style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>
             {sortedEvents.length} etkinlik
           </span>
@@ -941,7 +1600,7 @@ export default function AdminPage() {
         {eventsLoading ? (
           <p style={{ color: "var(--text-secondary)" }}>Etkinlikler yükleniyor...</p>
         ) : sortedEvents.length === 0 ? (
-          <div className="dj-card" style={{ padding: 18, color: "var(--text-secondary)" }}>
+          <div className="dj-card" style={{ padding: 20, color: "var(--text-secondary)" }}>
             Henüz etkinlik oluşturulmamış. Aşağıdaki butondan yeni etkinlik ekleyebilirsin.
           </div>
         ) : (
@@ -952,11 +1611,11 @@ export default function AdminPage() {
             const startLabel = formatEventStartDisplay(ev.starts_at);
 
             return (
-              <div key={ev.id} className="dj-card" style={{ padding: 14, boxSizing: "border-box", minWidth: 0 }}>
-                <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
-                    <div style={{ background: "#ffffff", padding: 6, borderRadius: 10, flexShrink: 0 }}>
-                      <QRCodeCanvas value={shareUrl} size={68} />
+              <div key={ev.id} className="dj-card" style={{ padding: 18 }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 14 }}>
+                    <div style={{ background: "#ffffff", padding: 7, borderRadius: 10, flexShrink: 0 }}>
+                      <QRCodeCanvas value={shareUrl} size={72} />
                     </div>
 
                     {ev.cover_image_url ? (
@@ -964,8 +1623,8 @@ export default function AdminPage() {
                         src={ev.cover_image_url}
                         alt={ev.title}
                         style={{
-                          width: 68,
-                          height: 68,
+                          width: 72,
+                          height: 72,
                           borderRadius: 10,
                           objectFit: "cover",
                           flexShrink: 0,
@@ -975,8 +1634,8 @@ export default function AdminPage() {
                     ) : (
                       <div
                         style={{
-                          width: 68,
-                          height: 68,
+                          width: 72,
+                          height: 72,
                           borderRadius: 10,
                           background: "rgba(255,255,255,0.04)",
                           border: "1px solid rgba(255,255,255,0.08)",
@@ -986,17 +1645,17 @@ export default function AdminPage() {
                           color: "var(--text-secondary)",
                         }}
                       >
-                        <ImageIcon size={20} />
+                        <ImageIcon size={22} />
                       </div>
                     )}
 
-                    <div style={{ flex: 1, minWidth: 180 }}>
+                    <div style={{ flex: 1, minWidth: 220 }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                        <strong style={{ fontSize: "1rem", wordBreak: "break-word" }}>{ev.title}</strong>
+                        <strong style={{ fontSize: "1.05rem" }}>{ev.title}</strong>
                         <span
                           className="font-mono-num"
                           style={{
-                            fontSize: "0.7rem",
+                            fontSize: "0.72rem",
                             padding: "2px 8px",
                             borderRadius: 999,
                             background: ev.is_requests_open
@@ -1010,7 +1669,7 @@ export default function AdminPage() {
                       </div>
 
                       {ev.description && (
-                        <div style={{ fontSize: "0.84rem", color: "var(--text-secondary)", marginTop: 4, wordBreak: "break-word" }}>
+                        <div style={{ fontSize: "0.86rem", color: "var(--text-secondary)", marginTop: 4 }}>
                           {ev.description}
                         </div>
                       )}
@@ -1021,7 +1680,7 @@ export default function AdminPage() {
                             display: "inline-flex",
                             alignItems: "center",
                             gap: 5,
-                            fontSize: "0.78rem",
+                            fontSize: "0.8rem",
                             color: "#e9d5ff",
                             marginTop: 5,
                           }}
@@ -1031,7 +1690,7 @@ export default function AdminPage() {
                         </div>
                       )}
 
-                      <div className="font-mono-num" style={{ fontSize: "0.78rem", color: "var(--text-secondary)", marginTop: 4, wordBreak: "break-all" }}>
+                      <div className="font-mono-num" style={{ fontSize: "0.82rem", color: "var(--text-secondary)", marginTop: 4 }}>
                         /e/{ev.slug}
                       </div>
                     </div>
@@ -1039,82 +1698,82 @@ export default function AdminPage() {
 
                   <div
                     style={{
-                      paddingTop: 10,
+                      paddingTop: 12,
                       borderTop: "1px solid rgba(255,255,255,0.07)",
                       display: "flex",
                       flexWrap: "wrap",
-                      gap: 7,
+                      gap: 8,
                     }}
                   >
                     <button
                       type="button"
                       className="dj-btn dj-btn-secondary"
                       style={{
-                        padding: "7px 11px",
-                        fontSize: "0.82rem",
+                        padding: "8px 12px",
+                        fontSize: "0.85rem",
                         borderColor: isRequestsOpenPanel ? "rgba(192,132,252,0.55)" : undefined,
                       }}
                       onClick={() => handleToggleEventRequestsPanel(ev.id)}
                     >
-                      <ListMusic size={14} />
+                      <ListMusic size={15} />
                       {isRequestsOpenPanel ? "İstekleri Gizle" : "İstekleri Yönet"}
                     </button>
 
                     <button
                       type="button"
                       className="dj-btn dj-btn-secondary"
-                      style={{ padding: "7px 11px", fontSize: "0.82rem" }}
+                      style={{ padding: "8px 12px", fontSize: "0.85rem" }}
                       onClick={() => (isEditing ? cancelEditingEvent() : startEditingEvent(ev))}
                     >
-                      {isEditing ? <X size={14} /> : <Pencil size={14} />}
+                      {isEditing ? <X size={15} /> : <Pencil size={15} />}
                       {isEditing ? "Kapat" : "Düzenle"}
                     </button>
 
                     <button
                       type="button"
                       className="dj-btn dj-btn-secondary"
-                      style={{ padding: "7px 11px", fontSize: "0.82rem" }}
+                      style={{ padding: "8px 12px", fontSize: "0.85rem" }}
                       onClick={() => handleCopyLink(ev.slug)}
                     >
-                      {copiedSlug === ev.slug ? <Check size={14} /> : <Copy size={14} />}
+                      {copiedSlug === ev.slug ? <Check size={15} /> : <Copy size={15} />}
                       {copiedSlug === ev.slug ? "Kopyalandı" : "Linki Kopyala"}
                     </button>
 
                     <Link
                       to={`/e/${ev.slug}/afis`}
                       className="dj-btn dj-btn-secondary"
-                      style={{ padding: "7px 11px", fontSize: "0.82rem", textDecoration: "none" }}
+                      style={{ padding: "8px 12px", fontSize: "0.85rem", textDecoration: "none" }}
                     >
-                      <Printer size={14} />
+                      <Printer size={15} />
                       QR Afiş
                     </Link>
 
                     <Link
                       to={`/e/${ev.slug}`}
                       className="dj-btn dj-btn-secondary"
-                      style={{ padding: "7px 11px", fontSize: "0.82rem", textDecoration: "none" }}
+                      style={{ padding: "8px 12px", fontSize: "0.85rem", textDecoration: "none" }}
                     >
-                      <ExternalLink size={14} />
+                      <ExternalLink size={15} />
                       Sayfayı Aç
                     </Link>
 
                     <button
                       type="button"
                       className="dj-btn dj-btn-secondary"
-                      style={{ padding: "7px 11px", fontSize: "0.82rem" }}
+                      style={{ padding: "8px 12px", fontSize: "0.85rem" }}
                       onClick={() => handleToggleRequests(ev)}
                     >
-                      {ev.is_requests_open ? <Lock size={14} /> : <Unlock size={14} />}
+                      {ev.is_requests_open ? <Lock size={15} /> : <Unlock size={15} />}
                       {ev.is_requests_open ? "Kapat" : "Aç"}
                     </button>
 
                     <button
                       type="button"
                       className="dj-btn dj-btn-secondary"
-                      style={{ padding: "7px 11px", fontSize: "0.82rem", color: "#fda4af" }}
+                      style={{ padding: "8px 12px", fontSize: "0.85rem", color: "#fda4af" }}
                       onClick={() => handleDeleteEvent(ev.id)}
                     >
-                      <Trash2 size={14} />
+                      <Trash2 size={15} />
                       Sil
                     </button>
                   </div>
@@ -1123,34 +1782,137 @@ export default function AdminPage() {
                 {isRequestsOpenPanel && (
                   <div
                     style={{
-                      marginTop: 14,
-                      paddingTop: 12,
+                      marginTop: 16,
+                      paddingTop: 14,
                       borderTop: "1px solid rgba(255,255,255,0.08)",
-                      display: "grid",
-                      gap: 8,
                     }}
                   >
-                    <div style={{ fontSize: "0.88rem", fontWeight: 700, color: "#e9d5ff" }}>
-                      İstek Şarkılar
-                    </div>
-
                     {loadingRequests ? (
-                      <p style={{ margin: 0, fontSize: "0.84rem", color: "var(--text-secondary)" }}>
+                      <p style={{ margin: 0, fontSize: "0.86rem", color: "var(--text-secondary)" }}>
                         İstek şarkılar yükleniyor...
                       </p>
+                    ) : sortedEventRequests.length === 0 ? (
+                      <p style={{ margin: 0, fontSize: "0.86rem", color: "var(--text-secondary)" }}>
+                        Bu etkinlik için henüz şarkı isteği yok.
+                      </p>
                     ) : (
-                      <SharedRequestsBoard
-                        requests={eventRequests}
-                        mode="admin"
-                        updatingRequestId={updatingRequestId}
-                        playingPreviewUrl={playingPreviewUrl}
-                        onTogglePreview={handleTogglePreview}
-                        onTogglePlayed={handleTogglePlayed}
-                        onSetDjReaction={handleSetDjReaction}
-                        onClearNote={handleClearRequesterNote}
-                        onRemoveRequest={handleRemoveSongRequest}
-                        emptyText="Bu etkinlik için henüz şarkı isteği yok."
-                      />
+                      <div style={{ display: "grid", gap: 14 }}>
+                        {/* TOP 5 • CANLI SAHNE (İstek sayfasındaki ile birebir aynı tasarım ve format) */}
+                        <section
+                          className="dj-card"
+                          style={{
+                            padding: "12px 12px 14px",
+                            background:
+                              "linear-gradient(160deg, rgba(168,85,247,0.16) 0%, rgba(15,23,42,0.88) 55%, rgba(236,72,153,0.1) 100%)",
+                            borderColor: "rgba(192,132,252,0.38)",
+                            boxShadow: "0 12px 32px rgba(0,0,0,0.35)",
+                          }}
+                        >
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              gap: 8,
+                              marginBottom: 10,
+                              padding: "0 2px",
+                            }}
+                          >
+                            <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+                              <Flame size={15} color="#f59e0b" />
+                              <span
+                                className="font-mono-num"
+                                style={{
+                                  fontSize: "0.75rem",
+                                  fontWeight: 800,
+                                  letterSpacing: "0.06em",
+                                  color: "#f3e8ff",
+                                  whiteSpace: "nowrap",
+                                }}
+                              >
+                                TOP {topFiveRequests.length} • CANLI SAHNE
+                              </span>
+                            </div>
+
+                            <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+                              <span
+                                className="font-mono-num"
+                                style={{ fontSize: "0.7rem", color: "var(--text-secondary)" }}
+                              >
+                                EN ÇOK OY ALANLAR ({sortedEventRequests.length} İSTEK)
+                              </span>
+
+                              <button
+                                type="button"
+                                className="dj-btn dj-btn-secondary"
+                                onClick={() => handleManualRefreshRequests(ev.id)}
+                                disabled={refreshingRequests}
+                                aria-label="Listeyi yenile"
+                                title="Listeyi yenile"
+                                style={{
+                                  height: 26,
+                                  padding: "0 8px",
+                                  fontSize: "0.7rem",
+                                  fontWeight: 700,
+                                  borderRadius: 8,
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: 4,
+                                }}
+                              >
+                                <RefreshCw
+                                  size={12}
+                                  className={refreshingRequests ? "refresh-spin" : undefined}
+                                />
+                                <span>{refreshingRequests ? "Yenileniyor" : "Yenile"}</span>
+                              </button>
+                            </div>
+                          </div>
+
+                          <div style={{ display: "grid", gap: 9 }}>
+                            {topFiveRequests.map((item, idx) => {
+                              const previewSrc = getPreviewSrc(item);
+                              return (
+                                <AdminStageTrackCard
+                                  key={item.id}
+                                  item={item}
+                                  rank={idx + 1}
+                                  isBusy={updatingRequestId === item.id}
+                                  isPlaying={Boolean(previewSrc && playingPreviewUrl === previewSrc)}
+                                  onTogglePreview={handleTogglePreview}
+                                  onTogglePlayed={handleTogglePlayed}
+                                  onSetReaction={handleSetDjReaction}
+                                  onClearNote={handleClearRequesterNote}
+                                  onRemove={handleRemoveSongRequest}
+                                />
+                              );
+                            })}
+                          </div>
+                        </section>
+
+                        {/* 6. Sıra ve Sonrası (İstek sayfasındaki kompakt satır tasarımı + yan aksiyonlar) */}
+                        {remainingRequests.length > 0 && (
+                          <section style={{ display: "grid", gap: 8 }}>
+                            {remainingRequests.map((item, idx) => {
+                              const previewSrc = getPreviewSrc(item);
+                              return (
+                                <AdminCompactTrackRow
+                                  key={item.id}
+                                  item={item}
+                                  rank={idx + 6}
+                                  isBusy={updatingRequestId === item.id}
+                                  isPlaying={Boolean(previewSrc && playingPreviewUrl === previewSrc)}
+                                  onTogglePreview={handleTogglePreview}
+                                  onTogglePlayed={handleTogglePlayed}
+                                  onSetReaction={handleSetDjReaction}
+                                  onClearNote={handleClearRequesterNote}
+                                  onRemove={handleRemoveSongRequest}
+                                />
+                              );
+                            })}
+                          </section>
+                        )}
+                      </div>
                     )}
                   </div>
                 )}
@@ -1159,8 +1921,8 @@ export default function AdminPage() {
                   <form
                     onSubmit={(e) => handleSaveEventEdit(e, ev)}
                     style={{
-                      marginTop: 14,
-                      paddingTop: 14,
+                      marginTop: 16,
+                      paddingTop: 16,
                       borderTop: "1px solid rgba(255,255,255,0.08)",
                       display: "grid",
                       gap: 12,
@@ -1213,19 +1975,19 @@ export default function AdminPage() {
                           <img
                             src={editNewCoverPreview}
                             alt="Yeni seçilen görsel"
-                            style={{ width: 68, height: 68, borderRadius: 10, objectFit: "cover" }}
+                            style={{ width: 72, height: 72, borderRadius: 10, objectFit: "cover" }}
                           />
                         ) : editExistingCoverUrl ? (
                           <img
                             src={editExistingCoverUrl}
                             alt="Mevcut görsel"
-                            style={{ width: 68, height: 68, borderRadius: 10, objectFit: "cover" }}
+                            style={{ width: 72, height: 72, borderRadius: 10, objectFit: "cover" }}
                           />
                         ) : (
                           <div
                             style={{
-                              width: 68,
-                              height: 68,
+                              width: 72,
+                              height: 72,
                               borderRadius: 10,
                               background: "rgba(255,255,255,0.04)",
                               display: "grid",
@@ -1269,7 +2031,7 @@ export default function AdminPage() {
                       <button
                         type="button"
                         className="dj-btn dj-btn-secondary"
-                        style={{ padding: "8px 13px" }}
+                        style={{ padding: "9px 14px" }}
                         onClick={cancelEditingEvent}
                       >
                         İptal
@@ -1278,9 +2040,9 @@ export default function AdminPage() {
                         type="submit"
                         className="dj-btn dj-btn-primary"
                         disabled={savingEdit}
-                        style={{ padding: "8px 15px" }}
+                        style={{ padding: "9px 16px" }}
                       >
-                        <Save size={15} />
+                        <Save size={16} />
                         {savingEdit ? "Kaydediliyor..." : "Değişiklikleri Kaydet"}
                       </button>
                     </div>
@@ -1298,16 +2060,16 @@ export default function AdminPage() {
             type="button"
             className="dj-btn dj-btn-primary"
             onClick={() => setShowCreateForm((prev) => !prev)}
-            style={{ padding: "10px 16px" }}
+            style={{ padding: "11px 18px" }}
           >
-            {showCreateForm ? <X size={17} /> : <PlusCircle size={17} />}
+            {showCreateForm ? <X size={18} /> : <PlusCircle size={18} />}
             {showCreateForm ? "Yeni Etkinlik Formunu Kapat" : "Yeni Etkinlik Ekle"}
           </button>
         </div>
 
         {showCreateForm && (
-          <div className="dj-card" style={{ padding: 18 }}>
-            <h2 style={{ margin: "0 0 14px", fontSize: "1.05rem" }}>Yeni Etkinlik Oluştur</h2>
+          <div className="dj-card" style={{ padding: 20 }}>
+            <h2 style={{ margin: "0 0 14px", fontSize: "1.1rem" }}>Yeni Etkinlik Oluştur</h2>
 
             <form onSubmit={handleCreateEvent} style={{ display: "grid", gap: 12 }}>
               <div>
@@ -1370,8 +2132,8 @@ export default function AdminPage() {
                 </div>
               </div>
 
-              <button type="submit" className="dj-btn dj-btn-primary" disabled={creating} style={{ padding: "10px 16px" }}>
-                <Upload size={17} />
+              <button type="submit" className="dj-btn dj-btn-primary" disabled={creating} style={{ padding: "11px 16px" }}>
+                <Upload size={18} />
                 {creating ? "Oluşturuluyor..." : "Etkinliği Oluştur"}
               </button>
             </form>
