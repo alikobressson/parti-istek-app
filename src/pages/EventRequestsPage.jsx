@@ -368,6 +368,8 @@ const StageTrackCard = memo(function StageTrackCard({
   rank,
   myVote,
   isBusy,
+  isUpdatingOrder,
+  isRankShifted,
   isPlaying,
   onTogglePreview,
   onVote,
@@ -381,6 +383,7 @@ const StageTrackCard = memo(function StageTrackCard({
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", minWidth: 0 }}>
       <div
+        className={isRankShifted ? "rank-shift-flash" : undefined}
         style={{
           flex: "1 1 0%",
           width: 0,
@@ -392,16 +395,20 @@ const StageTrackCard = memo(function StageTrackCard({
           gap: 10,
           minWidth: 0,
           opacity: played ? 0.78 : 1,
+          transition: "border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease",
           background: played
             ? "rgba(16,185,129,0.06)"
             : isFirst
             ? "linear-gradient(135deg, rgba(250,204,21,0.14), rgba(168,85,247,0.22))"
             : "rgba(255,255,255,0.045)",
-          border: played
+          border: isUpdatingOrder
+            ? "1px solid rgba(192,132,252,0.68)"
+            : played
             ? "1px solid rgba(52,211,153,0.32)"
             : isFirst
             ? "1px solid rgba(250,204,21,0.52)"
             : "1px solid rgba(192,132,252,0.22)",
+          boxShadow: isUpdatingOrder ? "0 0 0 1px rgba(168,85,247,0.25)" : undefined,
         }}
       >
         <div
@@ -460,15 +467,43 @@ const StageTrackCard = memo(function StageTrackCard({
 
             <div
               style={{
-                fontSize: isFirst ? "0.82rem" : "0.78rem",
-                color: "var(--text-secondary)",
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                minWidth: 0,
                 marginTop: 2,
               }}
             >
-              {item.artist_name}
+              <span
+                style={{
+                  fontSize: isFirst ? "0.82rem" : "0.78rem",
+                  color: "var(--text-secondary)",
+                  whiteSpace: "nowrap",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                }}
+              >
+                {item.artist_name}
+              </span>
+
+              {isUpdatingOrder && (
+                <span
+                  className="font-mono-num"
+                  style={{
+                    fontSize: "0.65rem",
+                    fontWeight: 700,
+                    color: "#e9d5ff",
+                    background: "rgba(168,85,247,0.22)",
+                    border: "1px solid rgba(192,132,252,0.42)",
+                    borderRadius: 6,
+                    padding: "1px 6px",
+                    whiteSpace: "nowrap",
+                    flexShrink: 0,
+                  }}
+                >
+                  Sıralama güncelleniyor...
+                </span>
+              )}
             </div>
           </div>
 
@@ -494,6 +529,8 @@ const CompactTrackRow = memo(function CompactTrackRow({
   rank,
   myVote,
   isBusy,
+  isUpdatingOrder,
+  isRankShifted,
   isPlaying,
   onTogglePreview,
   onVote,
@@ -506,7 +543,7 @@ const CompactTrackRow = memo(function CompactTrackRow({
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", minWidth: 0 }}>
       <div
-        className="dj-card"
+        className={isRankShifted ? "dj-card rank-shift-flash" : "dj-card"}
         style={{
           flex: "1 1 0%",
           width: 0,
@@ -517,7 +554,12 @@ const CompactTrackRow = memo(function CompactTrackRow({
           gap: 10,
           minWidth: 0,
           opacity: played ? 0.74 : 1,
-          borderColor: played ? "rgba(52,211,153,0.28)" : undefined,
+          transition: "border-color 0.25s ease, box-shadow 0.25s ease",
+          borderColor: isUpdatingOrder
+            ? "rgba(192,132,252,0.68)"
+            : played
+            ? "rgba(52,211,153,0.28)"
+            : undefined,
         }}
       >
         <span
@@ -561,15 +603,43 @@ const CompactTrackRow = memo(function CompactTrackRow({
 
             <div
               style={{
-                fontSize: "0.76rem",
-                color: "var(--text-secondary)",
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                minWidth: 0,
                 marginTop: 2,
               }}
             >
-              {item.artist_name}
+              <span
+                style={{
+                  fontSize: "0.76rem",
+                  color: "var(--text-secondary)",
+                  whiteSpace: "nowrap",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                }}
+              >
+                {item.artist_name}
+              </span>
+
+              {isUpdatingOrder && (
+                <span
+                  className="font-mono-num"
+                  style={{
+                    fontSize: "0.63rem",
+                    fontWeight: 700,
+                    color: "#e9d5ff",
+                    background: "rgba(168,85,247,0.22)",
+                    border: "1px solid rgba(192,132,252,0.42)",
+                    borderRadius: 6,
+                    padding: "1px 6px",
+                    whiteSpace: "nowrap",
+                    flexShrink: 0,
+                  }}
+                >
+                  Sıralama güncelleniyor...
+                </span>
+              )}
             </div>
           </div>
 
@@ -600,6 +670,9 @@ export default function EventRequestsPage() {
   const [eventNotFound, setEventNotFound] = useState(false);
 
   const [requests, setRequests] = useState([]);
+  const [displayOrderIds, setDisplayOrderIds] = useState([]);
+  const [reorderingIds, setReorderingIds] = useState(() => new Set());
+  const [shiftedIds, setShiftedIds] = useState(() => new Set());
   const [userVotes, setUserVotes] = useState({});
   const [votingIds, setVotingIds] = useState(() => new Set());
   const [refreshing, setRefreshing] = useState(false);
@@ -611,14 +684,82 @@ export default function EventRequestsPage() {
   const audioRef = useRef(null);
   const realtimeTimerRef = useRef(null);
   const noticeTimerRef = useRef(null);
+  const resortTimerRef = useRef(null);
+  const shiftClearTimerRef = useRef(null);
   const lastSyncRef = useRef(0);
   const requestsRef = useRef([]);
+  const displayOrderIdsRef = useRef([]);
   const userVotesRef = useRef({});
   const votingIdsRef = useRef(new Set());
 
   requestsRef.current = requests;
+  displayOrderIdsRef.current = displayOrderIds;
   userVotesRef.current = userVotes;
   votingIdsRef.current = votingIds;
+
+  const sortRowsByScore = useCallback((rows) => {
+    return [...rows].sort((a, b) => {
+      const scoreDiff = (b.score ?? 0) - (a.score ?? 0);
+      if (scoreDiff !== 0) return scoreDiff;
+      return new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime();
+    });
+  }, []);
+
+  const applySortedOrderNow = useCallback(
+    (rows) => {
+      const sorted = sortRowsByScore(rows);
+      const nextIds = sorted.map((r) => r.id);
+      const prevIds = displayOrderIdsRef.current;
+
+      const changed = new Set();
+      if (prevIds.length > 0) {
+        const prevIndexMap = new Map(prevIds.map((id, idx) => [id, idx]));
+        nextIds.forEach((id, idx) => {
+          const prevIdx = prevIndexMap.get(id);
+          if (prevIdx !== undefined && prevIdx !== idx) {
+            changed.add(id);
+          }
+        });
+      }
+
+      setDisplayOrderIds(nextIds);
+      setReorderingIds(new Set());
+
+      if (changed.size > 0) {
+        setShiftedIds(changed);
+        if (shiftClearTimerRef.current) {
+          clearTimeout(shiftClearTimerRef.current);
+        }
+        shiftClearTimerRef.current = setTimeout(() => {
+          setShiftedIds(new Set());
+        }, 900);
+      }
+
+      return sorted;
+    },
+    [sortRowsByScore]
+  );
+
+  const scheduleDelayedReorder = useCallback(
+    (votedId, delayMs = 700) => {
+      if (votedId) {
+        setReorderingIds((prev) => {
+          const next = new Set(prev);
+          next.add(votedId);
+          return next;
+        });
+      }
+
+      if (resortTimerRef.current) {
+        clearTimeout(resortTimerRef.current);
+      }
+
+      resortTimerRef.current = setTimeout(() => {
+        applySortedOrderNow(requestsRef.current);
+      }, delayMs);
+    },
+    [applySortedOrderNow]
+  );
 
   const stopPreviewAudio = useCallback(() => {
     if (audioRef.current) {
@@ -636,6 +777,12 @@ export default function EventRequestsPage() {
       }
       if (noticeTimerRef.current) {
         clearTimeout(noticeTimerRef.current);
+      }
+      if (resortTimerRef.current) {
+        clearTimeout(resortTimerRef.current);
+      }
+      if (shiftClearTimerRef.current) {
+        clearTimeout(shiftClearTimerRef.current);
       }
     };
   }, []);
@@ -693,8 +840,9 @@ export default function EventRequestsPage() {
 
     if (Array.isArray(reqRows)) {
       setRequests(reqRows);
+      applySortedOrderNow(reqRows);
     }
-  }, []);
+  }, [applySortedOrderNow]);
 
   const handleManualRefresh = useCallback(async () => {
     if (!eventInfo?.id || refreshing) return;
@@ -755,6 +903,7 @@ export default function EventRequestsPage() {
       } else {
         const list = reqRes.data || [];
         setRequests(list);
+        setDisplayOrderIds(sortRowsByScore(list).map((r) => r.id));
 
         const allowedIds = new Set(list.map((r) => r.id));
         const nextVotes = {};
@@ -776,7 +925,7 @@ export default function EventRequestsPage() {
     return () => {
       active = false;
     };
-  }, [slug, voterToken]);
+  }, [slug, voterToken, sortRowsByScore]);
 
   useEffect(() => {
     const state = location.state;
@@ -932,6 +1081,7 @@ export default function EventRequestsPage() {
           row.id === requestId ? { ...row, score: computeNextScore(row, delta) } : row
         )
       );
+      scheduleDelayedReorder(requestId, 700);
 
       try {
         await persistVote(requestId, nextValue, isRemoving);
@@ -944,12 +1094,20 @@ export default function EventRequestsPage() {
           }
         }
       } catch (err) {
+        if (resortTimerRef.current) {
+          clearTimeout(resortTimerRef.current);
+        }
+        setReorderingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(requestId);
+          return next;
+        });
         setUserVotes((prev) => ({ ...prev, [requestId]: prevVote }));
-        setRequests((prev) =>
-          prev.map((row) =>
-            row.id === requestId ? { ...row, score: computeNextScore(row, -delta) } : row
-          )
+        const reverted = requestsRef.current.map((row) =>
+          row.id === requestId ? { ...row, score: computeNextScore(row, -delta) } : row
         );
+        setRequests(reverted);
+        applySortedOrderNow(reverted);
         setError(`Oy kaydedilemedi${err?.message ? ` (${err.message})` : ""}.`);
       } finally {
         setVotingIds((prev) => {
@@ -959,16 +1117,32 @@ export default function EventRequestsPage() {
         });
       }
     },
-    [eventInfo, voterToken]
+    [eventInfo, voterToken, scheduleDelayedReorder, applySortedOrderNow]
   );
 
   const sortedRequests = useMemo(() => {
-    return [...requests].sort((a, b) => {
-      const scoreDiff = (b.score ?? 0) - (a.score ?? 0);
-      if (scoreDiff !== 0) return scoreDiff;
-      return new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime();
-    });
-  }, [requests]);
+    if (!requests.length) return [];
+    if (!displayOrderIds.length) {
+      return sortRowsByScore(requests);
+    }
+
+    const byId = new Map(requests.map((r) => [r.id, r]));
+    const ordered = [];
+
+    for (const id of displayOrderIds) {
+      const row = byId.get(id);
+      if (row) {
+        ordered.push(row);
+        byId.delete(id);
+      }
+    }
+
+    if (byId.size > 0) {
+      ordered.push(...sortRowsByScore(Array.from(byId.values())));
+    }
+
+    return ordered;
+  }, [requests, displayOrderIds, sortRowsByScore]);
 
   const topFiveRequests = useMemo(() => sortedRequests.slice(0, 5), [sortedRequests]);
   const remainingRequests = useMemo(() => sortedRequests.slice(5), [sortedRequests]);
@@ -1027,6 +1201,17 @@ export default function EventRequestsPage() {
         }
         .refresh-spin {
           animation: spinRefresh 0.75s linear infinite;
+        }
+        @keyframes rankShiftFlash {
+          0% {
+            box-shadow: 0 0 0 2px rgba(192, 132, 252, 0.75), 0 8px 22px rgba(168, 85, 247, 0.28);
+          }
+          100% {
+            box-shadow: none;
+          }
+        }
+        .rank-shift-flash {
+          animation: rankShiftFlash 0.85s ease-out;
         }
       `}</style>
 
@@ -1176,6 +1361,8 @@ export default function EventRequestsPage() {
                     rank={idx + 1}
                     myVote={userVotes[item.id] || 0}
                     isBusy={votingIds.has(item.id)}
+                    isUpdatingOrder={reorderingIds.has(item.id)}
+                    isRankShifted={shiftedIds.has(item.id)}
                     isPlaying={Boolean(previewSrc && playingPreviewUrl === previewSrc)}
                     onTogglePreview={handleTogglePreview}
                     onVote={handleVote}
@@ -1196,6 +1383,8 @@ export default function EventRequestsPage() {
                     rank={idx + 6}
                     myVote={userVotes[item.id] || 0}
                     isBusy={votingIds.has(item.id)}
+                    isUpdatingOrder={reorderingIds.has(item.id)}
+                    isRankShifted={shiftedIds.has(item.id)}
                     isPlaying={Boolean(previewSrc && playingPreviewUrl === previewSrc)}
                     onTogglePreview={handleTogglePreview}
                     onVote={handleVote}
