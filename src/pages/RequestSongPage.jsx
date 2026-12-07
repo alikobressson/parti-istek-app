@@ -22,6 +22,10 @@ function normalizeText(value) {
     .replace(/\s+/g, " ");
 }
 
+function hasTurkishChars(value) {
+  return /[çğıöşüÇĞİÖŞÜ]/.test(String(value || ""));
+}
+
 function getTrackUniqueKey(track, index = 0) {
   if (track?.spotify_track_id) return `sp:${track.spotify_track_id}`;
   const title = normalizeText(track?.track_name);
@@ -151,37 +155,92 @@ export default function RequestSongPage() {
     }
   }
 
+  function mapItunesList(rawList, isTrRegion) {
+    return (Array.isArray(rawList) ? rawList : []).map((item) => ({
+      spotify_track_id: item.trackId ? String(item.trackId) : null,
+      track_name: item.trackName || "",
+      artist_name: item.artistName || "",
+      album_name: item.collectionName || "",
+      artwork_url: item.artworkUrl100
+        ? item.artworkUrl100.replace("100x100bb", "300x300bb")
+        : "",
+      preview_url: item.previewUrl || "",
+      _isTr: isTrRegion,
+    }));
+  }
+
+  function prioritizeTurkeyTracks(tracks, queryText) {
+    const qNorm = normalizeText(queryText);
+    const seen = new Set();
+    const deduped = [];
+
+    for (const t of tracks) {
+      const uniqueSig = `${normalizeText(t.track_name)}::${normalizeText(t.artist_name)}`;
+      if (seen.has(uniqueSig)) continue;
+      seen.add(uniqueSig);
+      deduped.push(t);
+    }
+
+    return deduped
+      .map((t, idx) => {
+        let rankScore = 0;
+        if (t._isTr) rankScore += 100;
+        if (hasTurkishChars(t.track_name) || hasTurkishChars(t.artist_name)) rankScore += 25;
+        if (qNorm && normalizeText(t.artist_name).includes(qNorm)) rankScore += 10;
+        return { track: t, rankScore, idx };
+      })
+      .sort((a, b) => {
+        if (b.rankScore !== a.rankScore) return b.rankScore - a.rankScore;
+        return a.idx - b.idx;
+      })
+      .map(({ track }) => {
+        const { _isTr, ...cleanTrack } = track;
+        return cleanTrack;
+      });
+  }
+
   async function searchTracksWithFallback(q, signal) {
     const encoded = encodeURIComponent(q);
     const errors = [];
+    const collected = [];
 
+    // 1) Öncelikle Türkiye (country=TR) iTunes kataloğu
     try {
-      const itunesRes = await fetchSearchJson(
-        `https://itunes.apple.com/search?term=${encoded}&media=music&entity=song&limit=15`,
+      const trRes = await fetchSearchJson(
+        `https://itunes.apple.com/search?term=${encoded}&media=music&entity=song&country=TR&limit=15`,
         signal
       );
-      const mappedItunes = (itunesRes.results || []).map((item) => ({
-        spotify_track_id: item.trackId ? String(item.trackId) : null,
-        track_name: item.trackName || "",
-        artist_name: item.artistName || "",
-        album_name: item.collectionName || "",
-        artwork_url: item.artworkUrl100
-          ? item.artworkUrl100.replace("100x100bb", "300x300bb")
-          : "",
-        preview_url: item.previewUrl || "",
-      }));
-      if (mappedItunes.length > 0) return mappedItunes;
+      collected.push(...mapItunesList(trRes.results, true));
     } catch (err) {
       if (err?.name === "AbortError") throw err;
-      errors.push(`iTunes: ${err?.message || "yanıt yok"}`);
+      errors.push(`iTunes TR: ${err?.message || "yanıt yok"}`);
     }
 
+    // 2) TR sonuçları azsa veya boşsa genel iTunes kataloğu ile tamamla
+    if (collected.length < 5) {
+      try {
+        const globalRes = await fetchSearchJson(
+          `https://itunes.apple.com/search?term=${encoded}&media=music&entity=song&limit=15`,
+          signal
+        );
+        collected.push(...mapItunesList(globalRes.results, false));
+      } catch (err) {
+        if (err?.name === "AbortError") throw err;
+        errors.push(`iTunes: ${err?.message || "yanıt yok"}`);
+      }
+    }
+
+    if (collected.length > 0) {
+      return prioritizeTurkeyTracks(collected, q);
+    }
+
+    // 3) iTunes tamamen yanıtsızsa Deezer fallback
     try {
       const deezerRes = await fetchSearchJson(
         `https://api.deezer.com/search?q=${encoded}&limit=15`,
         signal
       );
-      return (deezerRes.data || []).map((item) => ({
+      const dzMapped = (deezerRes.data || []).map((item) => ({
         spotify_track_id: item.id ? `dz_${item.id}` : null,
         track_name: item.title || item.title_short || "",
         artist_name: item.artist?.name || "",
@@ -192,7 +251,9 @@ export default function RequestSongPage() {
           item.album?.cover_small ||
           "",
         preview_url: item.preview || "",
+        _isTr: false,
       }));
+      return prioritizeTurkeyTracks(dzMapped, q);
     } catch (err) {
       if (err?.name === "AbortError") throw err;
       errors.push(`Deezer: ${err?.message || "yanıt yok"}`);
@@ -398,32 +459,37 @@ export default function RequestSongPage() {
   return (
     <div className="page-shell" style={shellStyle}>
       <EventHeader eventInfo={eventInfo}>
-        <Link
-          to={`/e/${slug}`}
-          className="dj-btn dj-btn-secondary"
+        <div
           style={{
-            textDecoration: "none",
-            height: 36,
-            padding: "0 12px",
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 6,
-            fontSize: "0.84rem",
+            width: "100%",
+            display: "flex",
+            justifyContent: "flex-end",
           }}
         >
-          <ArrowLeft size={15} />
-          İstek Listesine Dön
-        </Link>
-
-        <span
-          className="font-mono-num"
-          style={{
-            fontSize: "0.72rem",
-            color: "var(--text-secondary)",
-          }}
-        >
-          YENİ İSTEK
-        </span>
+          <Link
+            to={`/e/${slug}`}
+            className="dj-btn dj-btn-primary"
+            style={{
+              textDecoration: "none",
+              height: 40,
+              padding: "0 16px",
+              borderRadius: 12,
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 7,
+              fontSize: "0.86rem",
+              fontWeight: 700,
+              color: "#ffffff",
+              background: "linear-gradient(135deg, #a855f7 0%, #7e22ce 100%)",
+              border: "1px solid rgba(216,180,254,0.55)",
+              boxShadow: "0 6px 18px rgba(126,34,206,0.35)",
+              whiteSpace: "nowrap",
+            }}
+          >
+            <ArrowLeft size={15} />
+            İstek Listesine Dön
+          </Link>
+        </div>
       </EventHeader>
 
       <section className="dj-card" style={{ padding: 14, marginBottom: 14 }}>
