@@ -126,6 +126,81 @@ export default function RequestSongPage() {
     return map;
   }, [existingRequests]);
 
+  async function fetchSearchJson(url, signal, timeoutMs = 7000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+    const onAbort = () => controller.abort();
+    if (signal) {
+      if (signal.aborted) {
+        clearTimeout(timer);
+        throw new DOMException("Aborted", "AbortError");
+      }
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+
+    try {
+      const res = await fetch(url, { signal: controller.signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } finally {
+      clearTimeout(timer);
+      if (signal) {
+        signal.removeEventListener("abort", onAbort);
+      }
+    }
+  }
+
+  async function searchTracksWithFallback(q, signal) {
+    const encoded = encodeURIComponent(q);
+    const errors = [];
+
+    try {
+      const itunesRes = await fetchSearchJson(
+        `https://itunes.apple.com/search?term=${encoded}&media=music&entity=song&limit=15`,
+        signal
+      );
+      const mappedItunes = (itunesRes.results || []).map((item) => ({
+        spotify_track_id: item.trackId ? String(item.trackId) : null,
+        track_name: item.trackName || "",
+        artist_name: item.artistName || "",
+        album_name: item.collectionName || "",
+        artwork_url: item.artworkUrl100
+          ? item.artworkUrl100.replace("100x100bb", "300x300bb")
+          : "",
+        preview_url: item.previewUrl || "",
+      }));
+      if (mappedItunes.length > 0) return mappedItunes;
+    } catch (err) {
+      if (err?.name === "AbortError") throw err;
+      errors.push(`iTunes: ${err?.message || "yanıt yok"}`);
+    }
+
+    try {
+      const deezerRes = await fetchSearchJson(
+        `https://api.deezer.com/search?q=${encoded}&limit=15`,
+        signal
+      );
+      return (deezerRes.data || []).map((item) => ({
+        spotify_track_id: item.id ? `dz_${item.id}` : null,
+        track_name: item.title || item.title_short || "",
+        artist_name: item.artist?.name || "",
+        album_name: item.album?.title || "",
+        artwork_url:
+          item.album?.cover_medium ||
+          item.album?.cover_big ||
+          item.album?.cover_small ||
+          "",
+        preview_url: item.preview || "",
+      }));
+    } catch (err) {
+      if (err?.name === "AbortError") throw err;
+      errors.push(`Deezer: ${err?.message || "yanıt yok"}`);
+    }
+
+    throw new Error(errors.join(" / ") || "Servislere ulaşılamadı");
+  }
+
   useEffect(() => {
     const q = searchQuery.trim();
     if (!q) {
@@ -140,29 +215,20 @@ export default function RequestSongPage() {
       setSearching(true);
       setSearchError("");
       try {
-        const res = await fetch(
-          `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=music&entity=song&limit=15`,
-          { signal: controller.signal }
-        );
-        if (!res.ok) throw new Error("Arama servisi yanıt vermedi.");
-        const json = await res.json();
-        const mapped = (json.results || []).map((item) => ({
-          spotify_track_id: item.trackId ? String(item.trackId) : null,
-          track_name: item.trackName || "",
-          artist_name: item.artistName || "",
-          album_name: item.collectionName || "",
-          artwork_url: item.artworkUrl100
-            ? item.artworkUrl100.replace("100x100bb", "300x300bb")
-            : "",
-          preview_url: item.previewUrl || "",
-        }));
+        const mapped = await searchTracksWithFallback(q, controller.signal);
+        if (controller.signal.aborted) return;
         setResults(mapped);
       } catch (err) {
-        if (err.name !== "AbortError") {
-          setSearchError("Şarkı araması yapılamadı. Tekrar dene.");
+        if (err?.name !== "AbortError" && !controller.signal.aborted) {
+          setResults([]);
+          setSearchError(
+            `Şarkı araması yapılamadı (${err?.message || "bağlantı hatası"}). Tekrar dene.`
+          );
         }
       } finally {
-        setSearching(false);
+        if (!controller.signal.aborted) {
+          setSearching(false);
+        }
       }
     }, 320);
 
