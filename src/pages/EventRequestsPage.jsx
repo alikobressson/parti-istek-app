@@ -1,28 +1,11 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import {
-  ArrowUp,
-  ArrowDown,
-  Music,
-  Plus,
-  ArrowLeft,
-  Crown,
-  Flame,
-  RefreshCw,
-  Play,
-  Pause,
-  CheckCircle2,
-} from "lucide-react";
+import { Plus, ArrowLeft } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import EventHeader from "../components/EventHeader";
+import SharedRequestsBoard from "../components/SharedRequestsBoard";
 
 const VOTER_TOKEN_KEY = "parti_istek_voter_token_v1";
-
-const DJ_REACTION_EMOJI = {
-  liked: "👍",
-  disliked: "👎",
-  surprised: "😮",
-};
 
 function getVoterToken() {
   try {
@@ -40,496 +23,9 @@ function getVoterToken() {
   }
 }
 
-function getArtworkSrc(item) {
-  const raw =
-    item?.artwork_url ||
-    item?.album_art_url ||
-    item?.cover_url ||
-    item?.artworkUrl ||
-    "";
-  return typeof raw === "string" ? raw.trim() : "";
-}
-
-function getPreviewSrc(item) {
-  const raw = item?.preview_url || item?.previewUrl || "";
-  return typeof raw === "string" ? raw.trim() : "";
-}
-
-function isTrackPlayed(item) {
-  return Boolean(item?.is_played ?? item?.isPlayed ?? item?.played);
-}
-
-function getDjEmoji(item) {
-  const key = item?.dj_reaction || item?.djReaction || item?.dj_comment || "";
-  if (DJ_REACTION_EMOJI[key]) return DJ_REACTION_EMOJI[key];
-  if (key === "👍" || key === "👎" || key === "😮") return key;
-  return null;
-}
-
-function getRequesterBadgeText(item) {
-  const name = String(item?.requester_name || "").trim();
-  const msg = String(item?.message || "").trim();
-  if (name && msg && !name.includes(msg)) {
-    return `${name} • "${msg}"`;
-  }
-  return name || (msg ? `"${msg}"` : "");
-}
-
 function computeNextScore(row, delta) {
-  const currentScore = Number(row?.score ?? 0);
-  return currentScore + delta;
+  return Number(row?.score ?? 0) + delta;
 }
-
-const PlayedBadge = memo(function PlayedBadge({ compact = false }) {
-  return (
-    <span
-      title="Çalındı"
-      aria-label="Çalındı"
-      className="font-mono-num"
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        gap: 3,
-        padding: compact ? "1px 6px" : "2px 7px",
-        borderRadius: 999,
-        fontSize: compact ? "0.65rem" : "0.68rem",
-        fontWeight: 700,
-        lineHeight: 1.2,
-        flexShrink: 0,
-        background: "rgba(16,185,129,0.16)",
-        border: "1px solid rgba(52,211,153,0.42)",
-        color: "#6ee7b7",
-      }}
-    >
-      <CheckCircle2 size={compact ? 11 : 12} strokeWidth={2.5} />
-      <span>Çalındı</span>
-    </span>
-  );
-});
-
-const TrackArtwork = memo(function TrackArtwork({
-  src,
-  alt,
-  size = 42,
-  radius = 8,
-  iconSize = 17,
-  highlight = false,
-}) {
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    setFailed(false);
-  }, [src]);
-
-  if (!src || failed) {
-    return (
-      <div
-        style={{
-          width: size,
-          height: size,
-          borderRadius: radius,
-          background: highlight ? "rgba(192,132,252,0.14)" : "rgba(255,255,255,0.06)",
-          border: highlight
-            ? "1px solid rgba(192,132,252,0.38)"
-            : "1px solid rgba(255,255,255,0.08)",
-          display: "grid",
-          placeItems: "center",
-          flexShrink: 0,
-          color: highlight ? "#e9d5ff" : "var(--text-secondary)",
-        }}
-      >
-        <Music size={iconSize} />
-      </div>
-    );
-  }
-
-  return (
-    <img
-      src={src}
-      alt={alt}
-      loading="lazy"
-      decoding="async"
-      onError={() => setFailed(true)}
-      style={{
-        width: size,
-        height: size,
-        borderRadius: radius,
-        objectFit: "cover",
-        display: "block",
-        flexShrink: 0,
-        border: highlight
-          ? "1px solid rgba(192,132,252,0.45)"
-          : "1px solid rgba(255,255,255,0.1)",
-        boxShadow: highlight ? "0 6px 18px rgba(0,0,0,0.35)" : "none",
-      }}
-    />
-  );
-});
-
-const PreviewButton = memo(function PreviewButton({
-  previewUrl,
-  isPlaying,
-  onToggle,
-  size = 32,
-  iconSize = 14,
-}) {
-  if (!previewUrl) return null;
-
-  return (
-    <button
-      type="button"
-      className="dj-btn dj-btn-secondary"
-      onClick={(e) => {
-        e.stopPropagation();
-        onToggle(previewUrl);
-      }}
-      aria-label={isPlaying ? "Önizlemeyi durdur" : "Önizlemeyi dinle"}
-      title={isPlaying ? "Durdur" : "Dinle"}
-      style={{
-        width: size,
-        height: size,
-        padding: 0,
-        flexShrink: 0,
-        display: "grid",
-        placeItems: "center",
-        borderColor: isPlaying ? "rgba(192,132,252,0.8)" : "rgba(255,255,255,0.16)",
-        background: isPlaying ? "rgba(168,85,247,0.22)" : "rgba(255,255,255,0.04)",
-        color: isPlaying ? "#f3e8ff" : "var(--text-secondary)",
-      }}
-    >
-      {isPlaying ? <Pause size={iconSize} /> : <Play size={iconSize} />}
-    </button>
-  );
-});
-
-const VoteControls = memo(function VoteControls({ item, myVote, isBusy, onVote, large = false }) {
-  const btnSize = large ? 36 : 32;
-  const iconSize = large ? 18 : 17;
-
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: large ? 6 : 4, flexShrink: 0 }}>
-      <button
-        type="button"
-        className="dj-btn dj-btn-secondary"
-        style={{
-          width: btnSize,
-          height: btnSize,
-          padding: 0,
-          display: "grid",
-          placeItems: "center",
-          borderColor: myVote === 1 ? "rgba(34,197,94,0.85)" : "rgba(34,197,94,0.32)",
-          background: myVote === 1 ? "rgba(34,197,94,0.22)" : "rgba(34,197,94,0.07)",
-          color: "#4ade80",
-        }}
-        disabled={isBusy}
-        onClick={() => onVote(item.id, 1)}
-        aria-label="Yukarı oy"
-      >
-        <ArrowUp size={iconSize} strokeWidth={2.5} />
-      </button>
-
-      <span
-        className="font-mono-num"
-        style={{
-          minWidth: large ? 32 : 26,
-          textAlign: "center",
-          fontWeight: 800,
-          fontSize: large ? "1rem" : "0.88rem",
-          color: (item.score ?? 0) > 0 ? "#f3e8ff" : "var(--text-secondary)",
-        }}
-      >
-        {item.score ?? 0}
-      </span>
-
-      <button
-        type="button"
-        className="dj-btn dj-btn-secondary"
-        style={{
-          width: btnSize,
-          height: btnSize,
-          padding: 0,
-          display: "grid",
-          placeItems: "center",
-          borderColor: myVote === -1 ? "rgba(239,68,68,0.85)" : "rgba(239,68,68,0.32)",
-          background: myVote === -1 ? "rgba(239,68,68,0.22)" : "rgba(239,68,68,0.07)",
-          color: "#f87171",
-        }}
-        disabled={isBusy}
-        onClick={() => onVote(item.id, -1)}
-        aria-label="Aşağı oy"
-      >
-        <ArrowDown size={iconSize} strokeWidth={2.5} />
-      </button>
-    </div>
-  );
-});
-
-const StageTrackCard = memo(function StageTrackCard({
-  item,
-  rank,
-  myVote,
-  isBusy,
-  isPlaying,
-  onTogglePreview,
-  onVote,
-}) {
-  const isFirst = rank === 1;
-  const played = isTrackPlayed(item);
-  const artworkSrc = getArtworkSrc(item);
-  const previewSrc = getPreviewSrc(item);
-  const djEmoji = getDjEmoji(item);
-  const badgeText = getRequesterBadgeText(item);
-
-  return (
-    <div
-      style={{
-        padding: isFirst ? "11px 12px" : "9px 11px",
-        borderRadius: 12,
-        display: "flex",
-        alignItems: "center",
-        gap: 10,
-        minWidth: 0,
-        opacity: played ? 0.78 : 1,
-        background: played
-          ? "rgba(16,185,129,0.06)"
-          : isFirst
-          ? "linear-gradient(135deg, rgba(250,204,21,0.14), rgba(168,85,247,0.22))"
-          : "rgba(255,255,255,0.045)",
-        border: played
-          ? "1px solid rgba(52,211,153,0.32)"
-          : isFirst
-          ? "1px solid rgba(250,204,21,0.52)"
-          : "1px solid rgba(192,132,252,0.22)",
-      }}
-    >
-      <div
-        className="font-mono-num"
-        style={{
-          width: isFirst ? 30 : 26,
-          height: isFirst ? 30 : 26,
-          borderRadius: 8,
-          display: "grid",
-          placeItems: "center",
-          flexShrink: 0,
-          fontWeight: 800,
-          fontSize: isFirst ? "0.84rem" : "0.78rem",
-          background: isFirst ? "rgba(250,204,21,0.22)" : "rgba(192,132,252,0.16)",
-          color: isFirst ? "#fde047" : "#e9d5ff",
-          border: isFirst
-            ? "1px solid rgba(250,204,21,0.45)"
-            : "1px solid rgba(192,132,252,0.28)",
-        }}
-      >
-        {isFirst ? <Crown size={15} /> : `#${rank}`}
-      </div>
-
-      <TrackArtwork
-        src={artworkSrc}
-        alt={item.track_name}
-        size={isFirst ? 58 : 50}
-        radius={10}
-        iconSize={20}
-        highlight={!played}
-      />
-
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            minWidth: 0,
-          }}
-        >
-          <span
-            style={{
-              fontWeight: 700,
-              fontSize: isFirst ? "1rem" : "0.94rem",
-              lineHeight: 1.25,
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              color: played ? "#d1fae5" : isFirst ? "#fef9c3" : "inherit",
-            }}
-          >
-            {item.track_name}
-          </span>
-
-          {played && <PlayedBadge />}
-
-          {djEmoji && (
-            <span
-              title="DJ Yorumu"
-              aria-label={`DJ yorumu ${djEmoji}`}
-              style={{
-                fontSize: isFirst ? "1.1rem" : "1rem",
-                lineHeight: 1,
-                flexShrink: 0,
-              }}
-            >
-              {djEmoji}
-            </span>
-          )}
-        </div>
-
-        <div
-          style={{
-            fontSize: isFirst ? "0.82rem" : "0.78rem",
-            color: "var(--text-secondary)",
-            whiteSpace: "nowrap",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            marginTop: 2,
-          }}
-        >
-          {item.artist_name}
-        </div>
-
-        {badgeText && (
-          <div
-            style={{
-              marginTop: 4,
-              display: "inline-block",
-              maxWidth: "100%",
-              fontSize: "0.72rem",
-              color: "#e9d5ff",
-              background: "rgba(192,132,252,0.14)",
-              border: "1px solid rgba(192,132,252,0.25)",
-              borderRadius: 6,
-              padding: "1px 7px",
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-            }}
-          >
-            {badgeText}
-          </div>
-        )}
-      </div>
-
-      <PreviewButton
-        previewUrl={previewSrc}
-        isPlaying={isPlaying}
-        onToggle={onTogglePreview}
-        size={isFirst ? 36 : 32}
-        iconSize={isFirst ? 15 : 14}
-      />
-
-      <VoteControls item={item} myVote={myVote} isBusy={isBusy} onVote={onVote} large />
-    </div>
-  );
-});
-
-const CompactTrackRow = memo(function CompactTrackRow({
-  item,
-  rank,
-  myVote,
-  isBusy,
-  isPlaying,
-  onTogglePreview,
-  onVote,
-}) {
-  const played = isTrackPlayed(item);
-  const artworkSrc = getArtworkSrc(item);
-  const previewSrc = getPreviewSrc(item);
-  const djEmoji = getDjEmoji(item);
-  const badgeText = getRequesterBadgeText(item);
-
-  return (
-    <div
-      className="dj-card"
-      style={{
-        padding: "8px 10px",
-        display: "flex",
-        alignItems: "center",
-        gap: 10,
-        minWidth: 0,
-        opacity: played ? 0.74 : 1,
-        borderColor: played ? "rgba(52,211,153,0.28)" : undefined,
-      }}
-    >
-      <span
-        className="font-mono-num"
-        style={{
-          width: 22,
-          textAlign: "center",
-          fontSize: "0.74rem",
-          color: "var(--text-secondary)",
-          flexShrink: 0,
-        }}
-      >
-        #{rank}
-      </span>
-
-      <TrackArtwork src={artworkSrc} alt={item.track_name} size={42} radius={8} iconSize={17} />
-
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            minWidth: 0,
-          }}
-        >
-          <span
-            style={{
-              fontWeight: 600,
-              fontSize: "0.9rem",
-              lineHeight: 1.25,
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              color: played ? "#d1fae5" : "inherit",
-            }}
-          >
-            {item.track_name}
-          </span>
-
-          {played && <PlayedBadge compact />}
-
-          {djEmoji && (
-            <span
-              title="DJ Yorumu"
-              aria-label={`DJ yorumu ${djEmoji}`}
-              style={{
-                fontSize: "0.95rem",
-                lineHeight: 1,
-                flexShrink: 0,
-              }}
-            >
-              {djEmoji}
-            </span>
-          )}
-        </div>
-
-        <div
-          style={{
-            fontSize: "0.76rem",
-            color: "var(--text-secondary)",
-            whiteSpace: "nowrap",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            marginTop: 2,
-          }}
-        >
-          {item.artist_name}
-          {badgeText ? ` • ${badgeText}` : ""}
-        </div>
-      </div>
-
-      <PreviewButton
-        previewUrl={previewSrc}
-        isPlaying={isPlaying}
-        onToggle={onTogglePreview}
-        size={32}
-        iconSize={14}
-      />
-
-      <VoteControls item={item} myVote={myVote} isBusy={isBusy} onVote={onVote} />
-    </div>
-  );
-});
 
 export default function EventRequestsPage() {
   const { slug } = useParams();
@@ -584,16 +80,13 @@ export default function EventRequestsPage() {
   const handleTogglePreview = useCallback(
     (previewUrl) => {
       if (!previewUrl) return;
-
       if (playingPreviewUrl === previewUrl) {
         stopPreviewAudio();
         return;
       }
-
       if (audioRef.current) {
         audioRef.current.pause();
       }
-
       const audio = new Audio(previewUrl);
       audio.onended = () => setPlayingPreviewUrl("");
       audio.onerror = () => setPlayingPreviewUrl("");
@@ -903,23 +396,13 @@ export default function EventRequestsPage() {
     [eventInfo, voterToken]
   );
 
-  const sortedRequests = useMemo(() => {
-    return [...requests].sort((a, b) => {
-      const scoreDiff = (b.score ?? 0) - (a.score ?? 0);
-      if (scoreDiff !== 0) return scoreDiff;
-      return new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime();
-    });
-  }, [requests]);
-
-  const topFiveRequests = useMemo(() => sortedRequests.slice(0, 5), [sortedRequests]);
-  const remainingRequests = useMemo(() => sortedRequests.slice(5), [sortedRequests]);
-
   const shellStyle = {
     width: "100%",
     maxWidth: 640,
     margin: "0 auto",
-    padding: "14px 12px 36px",
+    padding: "12px 10px 36px",
     boxSizing: "border-box",
+    overflowX: "clip",
   };
 
   if (initialLoading) {
@@ -978,19 +461,21 @@ export default function EventRequestsPage() {
             className="dj-btn dj-btn-primary"
             style={{
               textDecoration: "none",
-              height: 44,
-              padding: "0 18px",
-              fontSize: "0.95rem",
+              height: 40,
+              padding: "0 14px",
+              fontSize: "0.88rem",
               fontWeight: 700,
-              borderRadius: 14,
+              borderRadius: 12,
               display: "inline-flex",
               alignItems: "center",
-              gap: 8,
-              whiteSpace: "nowrap",
+              gap: 6,
+              flexShrink: 0,
+              maxWidth: "100%",
+              boxSizing: "border-box",
             }}
           >
-            <Plus size={18} />
-            Yeni Şarkı İste
+            <Plus size={16} />
+            <span>Yeni Şarkı İste</span>
           </Link>
         )}
       </EventHeader>
@@ -999,11 +484,11 @@ export default function EventRequestsPage() {
         <div
           className="dj-card"
           style={{
-            padding: "10px 14px",
+            padding: "10px 12px",
             marginBottom: 12,
             borderColor: "rgba(244,63,94,0.45)",
             color: "#fda4af",
-            fontSize: "0.86rem",
+            fontSize: "0.84rem",
           }}
         >
           {error}
@@ -1014,139 +499,28 @@ export default function EventRequestsPage() {
         <div
           className="dj-card"
           style={{
-            padding: "10px 14px",
+            padding: "10px 12px",
             marginBottom: 12,
             borderColor: "rgba(16,185,129,0.45)",
             color: "#6ee7b7",
-            fontSize: "0.86rem",
+            fontSize: "0.84rem",
           }}
         >
           {notice}
         </div>
       )}
 
-      {sortedRequests.length === 0 ? (
-        <div
-          className="dj-card"
-          style={{
-            padding: 20,
-            textAlign: "center",
-            color: "var(--text-secondary)",
-            fontSize: "0.9rem",
-          }}
-        >
-          Henüz şarkı isteği yok.
-        </div>
-      ) : (
-        <div style={{ display: "grid", gap: 14 }}>
-          <section
-            className="dj-card"
-            style={{
-              padding: "12px 12px 14px",
-              background:
-                "linear-gradient(160deg, rgba(168,85,247,0.16) 0%, rgba(15,23,42,0.88) 55%, rgba(236,72,153,0.1) 100%)",
-              borderColor: "rgba(192,132,252,0.38)",
-              boxShadow: "0 12px 32px rgba(0,0,0,0.35)",
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 8,
-                marginBottom: 10,
-                padding: "0 2px",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
-                <Flame size={15} color="#f59e0b" />
-                <span
-                  className="font-mono-num"
-                  style={{
-                    fontSize: "0.75rem",
-                    fontWeight: 800,
-                    letterSpacing: "0.06em",
-                    color: "#f3e8ff",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  TOP {topFiveRequests.length} • CANLI SAHNE
-                </span>
-              </div>
-
-              <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
-                <span
-                  className="font-mono-num"
-                  style={{ fontSize: "0.7rem", color: "var(--text-secondary)" }}
-                >
-                  EN ÇOK OY ALANLAR
-                </span>
-
-                <button
-                  type="button"
-                  className="dj-btn dj-btn-secondary"
-                  onClick={handleManualRefresh}
-                  disabled={refreshing}
-                  aria-label="Listeyi yenile"
-                  title="Listeyi yenile"
-                  style={{
-                    height: 26,
-                    padding: "0 8px",
-                    fontSize: "0.7rem",
-                    fontWeight: 700,
-                    borderRadius: 8,
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 4,
-                  }}
-                >
-                  <RefreshCw size={12} className={refreshing ? "refresh-spin" : undefined} />
-                  <span>{refreshing ? "Yenileniyor" : "Yenile"}</span>
-                </button>
-              </div>
-            </div>
-
-            <div style={{ display: "grid", gap: 9 }}>
-              {topFiveRequests.map((item, idx) => {
-                const previewSrc = getPreviewSrc(item);
-                return (
-                  <StageTrackCard
-                    key={item.id}
-                    item={item}
-                    rank={idx + 1}
-                    myVote={userVotes[item.id] || 0}
-                    isBusy={votingIds.has(item.id)}
-                    isPlaying={Boolean(previewSrc && playingPreviewUrl === previewSrc)}
-                    onTogglePreview={handleTogglePreview}
-                    onVote={handleVote}
-                  />
-                );
-              })}
-            </div>
-          </section>
-
-          {remainingRequests.length > 0 && (
-            <section style={{ display: "grid", gap: 8 }}>
-              {remainingRequests.map((item, idx) => {
-                const previewSrc = getPreviewSrc(item);
-                return (
-                  <CompactTrackRow
-                    key={item.id}
-                    item={item}
-                    rank={idx + 6}
-                    myVote={userVotes[item.id] || 0}
-                    isBusy={votingIds.has(item.id)}
-                    isPlaying={Boolean(previewSrc && playingPreviewUrl === previewSrc)}
-                    onTogglePreview={handleTogglePreview}
-                    onVote={handleVote}
-                  />
-                );
-              })}
-            </section>
-          )}
-        </div>
-      )}
+      <SharedRequestsBoard
+        requests={requests}
+        mode="viewer"
+        userVotes={userVotes}
+        votingIds={votingIds}
+        playingPreviewUrl={playingPreviewUrl}
+        onTogglePreview={handleTogglePreview}
+        onVote={handleVote}
+        onManualRefresh={handleManualRefresh}
+        refreshing={refreshing}
+      />
     </div>
   );
 }

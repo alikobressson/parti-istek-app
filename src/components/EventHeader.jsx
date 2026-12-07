@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 
+const APP_NAME = "Parti İstek";
+const APP_TAGLINE = "Canlı Şarkı & Oylama";
+
 function computeRemaining(startsAt) {
   if (!startsAt) return null;
   const targetMs = new Date(startsAt).getTime();
@@ -44,16 +47,16 @@ function CountdownUnit({ value, label, accent = false }) {
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "center",
-        gap: 3,
+        gap: 2,
       }}
     >
       <span
         style={{
           fontWeight: 800,
           fontStyle: "normal",
-          fontSize: "clamp(1.25rem, 5vw, 1.68rem)",
+          fontSize: "clamp(1.1rem, 4.4vw, 1.55rem)",
           lineHeight: 1,
-          letterSpacing: "0.03em",
+          letterSpacing: "0.02em",
           color: accent ? "#e9d5ff" : "#f8fafc",
         }}
       >
@@ -61,11 +64,11 @@ function CountdownUnit({ value, label, accent = false }) {
       </span>
       <span
         style={{
-          fontSize: "0.64rem",
+          fontSize: "0.62rem",
           fontWeight: 600,
           fontStyle: "normal",
           lineHeight: 1.1,
-          letterSpacing: "0.04em",
+          letterSpacing: "0.03em",
           color: "var(--text-secondary)",
         }}
       >
@@ -82,11 +85,11 @@ function UnitSeparator() {
       style={{
         fontWeight: 800,
         fontStyle: "normal",
-        fontSize: "clamp(1.15rem, 4.6vw, 1.52rem)",
+        fontSize: "clamp(1rem, 4vw, 1.4rem)",
         lineHeight: 1,
         opacity: 0.5,
         alignSelf: "center",
-        marginBottom: 12,
+        marginBottom: 10,
       }}
     >
       :
@@ -97,6 +100,8 @@ function UnitSeparator() {
 export default function EventHeader({ eventInfo, children }) {
   const startsAt = eventInfo?.starts_at || null;
   const [countdown, setCountdown] = useState(() => computeRemaining(startsAt));
+  const [bannerOk, setBannerOk] = useState(true);
+  const [logoOk, setLogoOk] = useState(true);
 
   useEffect(() => {
     setCountdown(computeRemaining(startsAt));
@@ -116,145 +121,256 @@ export default function EventHeader({ eventInfo, children }) {
     <header
       className="dj-card"
       style={{
-        padding: "16px 18px",
+        padding: 0,
         marginBottom: 14,
-        display: "grid",
-        gap: 14,
+        width: "100%",
+        maxWidth: "100%",
+        boxSizing: "border-box",
+        overflow: "hidden",
         minWidth: 0,
       }}
     >
-      {/* ÜST BÖLÜM: KAPAK GÖRSELİ + ETKİNLİK ADI + TÜRKÇE TARİH */}
+      {/* EN ÜST YATAY BANNER + LOGO + UYGULAMA ADI */}
       <div
         style={{
+          position: "relative",
+          minHeight: 54,
+          padding: "8px 14px",
           display: "flex",
           alignItems: "center",
-          gap: 14,
+          justifyContent: "space-between",
+          gap: 10,
+          borderBottom: "1px solid rgba(255,255,255,0.08)",
+          background:
+            "linear-gradient(90deg, rgba(15,23,42,0.96) 0%, rgba(30,27,75,0.92) 55%, rgba(15,23,42,0.96) 100%)",
+          boxSizing: "border-box",
           minWidth: 0,
         }}
       >
-        {eventInfo?.cover_image_url && (
+        {bannerOk && (
           <img
-            src={eventInfo.cover_image_url}
-            alt={eventInfo.title}
+            src="/images/dj-banner.jpg"
+            alt=""
+            aria-hidden="true"
+            loading="eager"
+            decoding="async"
+            onError={() => setBannerOk(false)}
             style={{
-              width: 68,
-              height: 68,
-              borderRadius: 14,
+              position: "absolute",
+              inset: 0,
+              width: "100%",
+              height: "100%",
               objectFit: "cover",
-              flexShrink: 0,
-              border: "1px solid rgba(255,255,255,0.12)",
+              opacity: 0.42,
+              pointerEvents: "none",
             }}
           />
         )}
 
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <h1
-            style={{
-              margin: 0,
-              fontSize: "clamp(1.25rem, 4.8vw, 1.65rem)",
-              lineHeight: 1.2,
-              fontWeight: 800,
-              color: "#f8fafc",
-              wordBreak: "break-word",
-            }}
-          >
-            {eventInfo?.title}
-          </h1>
+        <div
+          style={{
+            position: "relative",
+            zIndex: 1,
+            display: "flex",
+            alignItems: "center",
+            gap: 9,
+            minWidth: 0,
+          }}
+        >
+          {logoOk && (
+            <img
+              src="/images/dj-logo.png"
+              alt={APP_NAME}
+              loading="eager"
+              decoding="async"
+              onError={() => setLogoOk(false)}
+              style={{
+                width: 32,
+                height: 32,
+                borderRadius: 9,
+                objectFit: "cover",
+                flexShrink: 0,
+                border: "1px solid rgba(125,211,252,0.45)",
+                boxShadow: "0 2px 10px rgba(0,0,0,0.4)",
+              }}
+            />
+          )}
 
-          {partyDateLabel && (
+          <div style={{ minWidth: 0 }}>
             <div
               style={{
-                marginTop: 7,
-                fontSize: "clamp(0.95rem, 3.6vw, 1.15rem)",
-                fontWeight: 500,
-                color: "#e2e8f0",
-                lineHeight: 1.25,
+                fontSize: "0.92rem",
+                fontWeight: 800,
+                letterSpacing: "0.02em",
+                color: "#f8fafc",
+                lineHeight: 1.15,
+                wordBreak: "break-word",
+                overflowWrap: "anywhere",
               }}
             >
-              {partyDateLabel}
+              {APP_NAME}
             </div>
-          )}
+            <div
+              style={{
+                fontSize: "0.68rem",
+                fontWeight: 500,
+                color: "#cbd5e1",
+                lineHeight: 1.15,
+                marginTop: 1,
+              }}
+            >
+              {APP_TAGLINE}
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* ALT BÖLÜM: SOLDA GERİ SAYIM BİRİMLERİ / PARTİ BAŞLADI, SAĞDA YENİ ŞARKI İSTE BUTONU */}
-      {(countdown || showActionSlot) && (
+      {/* İÇERİĞİN ANA GÖVDESİ */}
+      <div
+        style={{
+          padding: "14px 14px 16px",
+          display: "grid",
+          gap: 14,
+          boxSizing: "border-box",
+          minWidth: 0,
+        }}
+      >
+        {/* KAPAK GÖRSELİ + ETKİNLİK ADI + TÜRKÇE TARİH */}
         <div
           style={{
-            paddingTop: 14,
-            borderTop: "1px solid rgba(255,255,255,0.08)",
             display: "flex",
             alignItems: "center",
-            justifyContent: "space-between",
             gap: 12,
             minWidth: 0,
           }}
         >
-          {countdown ? (
-            countdown.started ? (
-              <span
-                className="font-mono-num"
-                style={{
-                  minHeight: 44,
-                  display: "inline-flex",
-                  alignItems: "center",
-                  fontSize: "1.05rem",
-                  fontWeight: 800,
-                  fontStyle: "normal",
-                  color: "#34d399",
-                  lineHeight: 1,
-                  whiteSpace: "nowrap",
-                }}
-              >
-                Parti Başladı
-              </span>
-            ) : (
-              <div
-                className="font-mono-num"
-                aria-label="Etkinliğe kalan süre"
-                style={{
-                  minHeight: 44,
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                  fontStyle: "normal",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {countdown.days > 0 && (
-                  <>
-                    <CountdownUnit value={countdown.days} label="gün" />
-                    <UnitSeparator />
-                  </>
-                )}
-                <CountdownUnit value={pad2(countdown.hours)} label="saat" />
-                <UnitSeparator />
-                <CountdownUnit value={pad2(countdown.minutes)} label="dakika" />
-                <UnitSeparator />
-                <CountdownUnit value={pad2(countdown.seconds)} label="saniye" accent />
-              </div>
-            )
-          ) : (
-            <div />
+          {eventInfo?.cover_image_url && (
+            <img
+              src={eventInfo.cover_image_url}
+              alt={eventInfo.title}
+              style={{
+                width: 60,
+                height: 60,
+                borderRadius: 12,
+                objectFit: "cover",
+                flexShrink: 0,
+                border: "1px solid rgba(255,255,255,0.12)",
+              }}
+            />
           )}
 
-          {showActionSlot ? (
-            <div
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <h1
               style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "flex-end",
-                gap: 8,
-                flexShrink: 0,
+                margin: 0,
+                fontSize: "clamp(1.18rem, 4.5vw, 1.58rem)",
+                lineHeight: 1.2,
+                fontWeight: 800,
+                color: "#f8fafc",
+                wordBreak: "break-word",
+                overflowWrap: "anywhere",
               }}
             >
-              {children}
-            </div>
-          ) : (
-            <div />
-          )}
+              {eventInfo?.title}
+            </h1>
+
+            {partyDateLabel && (
+              <div
+                style={{
+                  marginTop: 6,
+                  fontSize: "clamp(0.9rem, 3.5vw, 1.1rem)",
+                  fontWeight: 500,
+                  color: "#e2e8f0",
+                  lineHeight: 1.25,
+                  wordBreak: "break-word",
+                }}
+              >
+                {partyDateLabel}
+              </div>
+            )}
+          </div>
         </div>
-      )}
+
+        {/* ALT BÖLÜM: SOLDA GERİ SAYIM / PARTİ BAŞLADI, SAĞDA AKSİYON BUTONU */}
+        {(countdown || showActionSlot) && (
+          <div
+            style={{
+              paddingTop: 12,
+              borderTop: "1px solid rgba(255,255,255,0.08)",
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 10,
+              minWidth: 0,
+            }}
+          >
+            {countdown ? (
+              countdown.started ? (
+                <span
+                  className="font-mono-num"
+                  style={{
+                    minHeight: 40,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    fontSize: "1rem",
+                    fontWeight: 800,
+                    fontStyle: "normal",
+                    color: "#34d399",
+                    lineHeight: 1,
+                  }}
+                >
+                  Parti Başladı
+                </span>
+              ) : (
+                <div
+                  className="font-mono-num"
+                  aria-label="Etkinliğe kalan süre"
+                  style={{
+                    minHeight: 40,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 5,
+                    fontStyle: "normal",
+                    flexWrap: "wrap",
+                  }}
+                >
+                  {countdown.days > 0 && (
+                    <>
+                      <CountdownUnit value={countdown.days} label="gün" />
+                      <UnitSeparator />
+                    </>
+                  )}
+                  <CountdownUnit value={pad2(countdown.hours)} label="saat" />
+                  <UnitSeparator />
+                  <CountdownUnit value={pad2(countdown.minutes)} label="dakika" />
+                  <UnitSeparator />
+                  <CountdownUnit value={pad2(countdown.seconds)} label="saniye" accent />
+                </div>
+              )
+            ) : (
+              <div />
+            )}
+
+            {showActionSlot ? (
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "flex-end",
+                  gap: 8,
+                  flexShrink: 0,
+                  maxWidth: "100%",
+                }}
+              >
+                {children}
+              </div>
+            ) : (
+              <div />
+            )}
+          </div>
+        )}
+      </div>
     </header>
   );
 }
