@@ -54,9 +54,9 @@ function CountdownUnit({ value, label, accent = false }) {
         style={{
           fontWeight: 800,
           fontStyle: "normal",
-          fontSize: "clamp(1.1rem, 4.4vw, 1.55rem)",
+          fontSize: "clamp(0.96rem, 3.3vw, 1.38rem)",
           lineHeight: 1,
-          letterSpacing: "0.02em",
+          letterSpacing: "0.01em",
           color: accent ? "#e9d5ff" : "#f8fafc",
         }}
       >
@@ -64,11 +64,11 @@ function CountdownUnit({ value, label, accent = false }) {
       </span>
       <span
         style={{
-          fontSize: "0.62rem",
+          fontSize: "0.56rem",
           fontWeight: 600,
           fontStyle: "normal",
           lineHeight: 1.1,
-          letterSpacing: "0.03em",
+          letterSpacing: "0.02em",
           color: "var(--text-secondary)",
         }}
       >
@@ -85,11 +85,11 @@ function UnitSeparator() {
       style={{
         fontWeight: 800,
         fontStyle: "normal",
-        fontSize: "clamp(1rem, 4vw, 1.4rem)",
+        fontSize: "clamp(0.9rem, 3vw, 1.25rem)",
         lineHeight: 1,
         opacity: 0.5,
         alignSelf: "center",
-        marginBottom: 10,
+        marginBottom: 9,
       }}
     >
       :
@@ -130,7 +130,6 @@ export default function EventHeader({ eventInfo, children }) {
         minWidth: 0,
       }}
     >
-      {/* EN ÜST YATAY BANNER + LOGO + UYGULAMA ADI */}
       <div
         style={{
           position: "relative",
@@ -225,7 +224,6 @@ export default function EventHeader({ eventInfo, children }) {
         </div>
       </div>
 
-      {/* İÇERİĞİN ANA GÖVDESİ */}
       <div
         style={{
           padding: "14px 14px 16px",
@@ -235,7 +233,6 @@ export default function EventHeader({ eventInfo, children }) {
           minWidth: 0,
         }}
       >
-        {/* KAPAK GÖRSELİ + ETKİNLİK ADI + TÜRKÇE TARİH */}
         <div
           style={{
             display: "flex",
@@ -291,17 +288,16 @@ export default function EventHeader({ eventInfo, children }) {
           </div>
         </div>
 
-        {/* ALT BÖLÜM: SOLDA GERİ SAYIM / PARTİ BAŞLADI, SAĞDA AKSİYON BUTONU */}
         {(countdown || showActionSlot) && (
           <div
             style={{
               paddingTop: 12,
               borderTop: "1px solid rgba(255,255,255,0.08)",
               display: "flex",
-              flexWrap: "wrap",
+              flexWrap: "nowrap",
               alignItems: "center",
               justifyContent: "space-between",
-              gap: 10,
+              gap: 8,
               minWidth: 0,
             }}
           >
@@ -310,14 +306,15 @@ export default function EventHeader({ eventInfo, children }) {
                 <span
                   className="font-mono-num"
                   style={{
-                    minHeight: 40,
+                    minHeight: 38,
                     display: "inline-flex",
                     alignItems: "center",
-                    fontSize: "1rem",
+                    fontSize: "0.95rem",
                     fontWeight: 800,
                     fontStyle: "normal",
                     color: "#34d399",
                     lineHeight: 1,
+                    flexShrink: 0,
                   }}
                 >
                   Parti Başladı
@@ -327,12 +324,13 @@ export default function EventHeader({ eventInfo, children }) {
                   className="font-mono-num"
                   aria-label="Etkinliğe kalan süre"
                   style={{
-                    minHeight: 40,
+                    minHeight: 38,
                     display: "inline-flex",
                     alignItems: "center",
-                    gap: 5,
+                    gap: 3,
                     fontStyle: "normal",
-                    flexWrap: "wrap",
+                    flexWrap: "nowrap",
+                    flexShrink: 0,
                   }}
                 >
                   {countdown.days > 0 && (
@@ -358,9 +356,9 @@ export default function EventHeader({ eventInfo, children }) {
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "flex-end",
-                  gap: 8,
-                  flexShrink: 0,
-                  maxWidth: "100%",
+                  gap: 6,
+                  flex: "1 1 auto",
+                  minWidth: 0,
                 }}
               >
                 {children}
