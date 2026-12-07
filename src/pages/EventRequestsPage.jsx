@@ -89,7 +89,7 @@ function getDjReactionInfo(item) {
   return { label: raw, emoji: "🔥" };
 }
 
-const DJ_REACTION_SLOT_WIDTH = 94;
+const DJ_REACTION_SLOT_WIDTH = 76;
 
 const DjReactionBox = memo(function DjReactionBox({ reactionInfo, large = false }) {
   return (
@@ -294,19 +294,19 @@ const PreviewButton = memo(function PreviewButton({
 });
 
 const VoteControls = memo(function VoteControls({ item, myVote, isBusy, onVote, large = false }) {
-  const btnWidth = large ? 34 : 30;
-  const btnHeight = large ? 22 : 20;
-  const iconSize = large ? 14 : 13;
+  const btnWidth = large ? 28 : 26;
+  const btnHeight = large ? 20 : 18;
+  const iconSize = large ? 13 : 12;
 
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: large ? 10 : 8, flexShrink: 0 }}>
+    <div style={{ display: "flex", alignItems: "center", gap: large ? 6 : 5, flexShrink: 0 }}>
       <span
         className="font-mono-num"
         style={{
-          minWidth: large ? 28 : 24,
+          minWidth: large ? 20 : 18,
           textAlign: "right",
           fontWeight: 800,
-          fontSize: large ? "1.22rem" : "1.1rem",
+          fontSize: large ? "1.08rem" : "0.98rem",
           lineHeight: 1,
           color: (item.score ?? 0) > 0 ? "#f3e8ff" : "#93c5fd",
         }}
@@ -314,7 +314,7 @@ const VoteControls = memo(function VoteControls({ item, myVote, isBusy, onVote, 
         {item.score ?? 0}
       </span>
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 3, flexShrink: 0 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 2, flexShrink: 0 }}>
         <button
           type="button"
           className="dj-btn dj-btn-secondary"
@@ -381,18 +381,18 @@ const StageTrackCard = memo(function StageTrackCard({
   const reactionInfo = getDjReactionInfo(item);
 
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", minWidth: 0 }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 6, width: "100%", minWidth: 0 }}>
       <div
         className={isRankShifted ? "rank-shift-flash" : undefined}
         style={{
           flex: "1 1 0%",
           width: 0,
           boxSizing: "border-box",
-          padding: isFirst ? "11px 12px" : "9px 11px",
+          padding: isFirst ? "9px 8px" : "8px 8px",
           borderRadius: 14,
           display: "flex",
           alignItems: "center",
-          gap: 10,
+          gap: 6,
           minWidth: 0,
           opacity: played ? 0.78 : 1,
           transition: "border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease",
@@ -414,14 +414,14 @@ const StageTrackCard = memo(function StageTrackCard({
         <div
           className="font-mono-num"
           style={{
-            width: isFirst ? 30 : 26,
-            height: isFirst ? 30 : 26,
-            borderRadius: 8,
+            width: isFirst ? 24 : 22,
+            height: isFirst ? 24 : 22,
+            borderRadius: 7,
             display: "grid",
             placeItems: "center",
             flexShrink: 0,
             fontWeight: 800,
-            fontSize: isFirst ? "0.84rem" : "0.78rem",
+            fontSize: "0.72rem",
             background: isFirst ? "rgba(250,204,21,0.22)" : "rgba(192,132,252,0.16)",
             color: isFirst ? "#fde047" : "#e9d5ff",
             border: isFirst
@@ -429,32 +429,32 @@ const StageTrackCard = memo(function StageTrackCard({
               : "1px solid rgba(192,132,252,0.28)",
           }}
         >
-          {isFirst ? <Crown size={15} /> : `#${rank}`}
+          {isFirst ? <Crown size={13} /> : `#${rank}`}
         </div>
 
         <TrackArtwork
           src={artworkSrc}
           alt={item.track_name}
-          size={isFirst ? 56 : 48}
-          radius={10}
-          iconSize={20}
+          size={isFirst ? 44 : 38}
+          radius={8}
+          iconSize={16}
           highlight={!played}
         />
 
         <div
           style={{
-            flex: 1,
+            flex: "1 1 auto",
             minWidth: 0,
             display: "flex",
             alignItems: "center",
-            gap: 10,
+            gap: 6,
           }}
         >
-          <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ flex: "1 1 auto", minWidth: 0, overflow: "hidden" }}>
             <div
               style={{
                 fontWeight: 700,
-                fontSize: isFirst ? "1rem" : "0.94rem",
+                fontSize: isFirst ? "0.92rem" : "0.86rem",
                 lineHeight: 1.25,
                 whiteSpace: "nowrap",
                 overflow: "hidden",
@@ -469,14 +469,14 @@ const StageTrackCard = memo(function StageTrackCard({
               style={{
                 display: "flex",
                 alignItems: "center",
-                gap: 6,
+                gap: 4,
                 minWidth: 0,
                 marginTop: 2,
               }}
             >
               <span
                 style={{
-                  fontSize: isFirst ? "0.82rem" : "0.78rem",
+                  fontSize: isFirst ? "0.76rem" : "0.72rem",
                   color: "var(--text-secondary)",
                   whiteSpace: "nowrap",
                   overflow: "hidden",
@@ -541,17 +541,17 @@ const CompactTrackRow = memo(function CompactTrackRow({
   const reactionInfo = getDjReactionInfo(item);
 
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", minWidth: 0 }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 6, width: "100%", minWidth: 0 }}>
       <div
         className={isRankShifted ? "dj-card rank-shift-flash" : "dj-card"}
         style={{
           flex: "1 1 0%",
           width: 0,
           boxSizing: "border-box",
-          padding: "8px 10px",
+          padding: "7px 8px",
           display: "flex",
           alignItems: "center",
-          gap: 10,
+          gap: 6,
           minWidth: 0,
           opacity: played ? 0.74 : 1,
           transition: "border-color 0.25s ease, box-shadow 0.25s ease",
@@ -565,9 +565,9 @@ const CompactTrackRow = memo(function CompactTrackRow({
         <span
           className="font-mono-num"
           style={{
-            width: 22,
+            width: 20,
             textAlign: "center",
-            fontSize: "0.74rem",
+            fontSize: "0.7rem",
             color: "var(--text-secondary)",
             flexShrink: 0,
           }}
@@ -575,22 +575,22 @@ const CompactTrackRow = memo(function CompactTrackRow({
           #{rank}
         </span>
 
-        <TrackArtwork src={artworkSrc} alt={item.track_name} size={42} radius={8} iconSize={17} />
+        <TrackArtwork src={artworkSrc} alt={item.track_name} size={36} radius={8} iconSize={15} />
 
         <div
           style={{
-            flex: 1,
+            flex: "1 1 auto",
             minWidth: 0,
             display: "flex",
             alignItems: "center",
-            gap: 10,
+            gap: 6,
           }}
         >
-          <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ flex: "1 1 auto", minWidth: 0, overflow: "hidden" }}>
             <div
               style={{
                 fontWeight: 600,
-                fontSize: "0.9rem",
+                fontSize: "0.86rem",
                 lineHeight: 1.25,
                 whiteSpace: "nowrap",
                 overflow: "hidden",
@@ -605,14 +605,14 @@ const CompactTrackRow = memo(function CompactTrackRow({
               style={{
                 display: "flex",
                 alignItems: "center",
-                gap: 6,
+                gap: 4,
                 minWidth: 0,
                 marginTop: 2,
               }}
             >
               <span
                 style={{
-                  fontSize: "0.76rem",
+                  fontSize: "0.72rem",
                   color: "var(--text-secondary)",
                   whiteSpace: "nowrap",
                   overflow: "hidden",
