@@ -63,13 +63,81 @@ function isTrackPlayed(item) {
   return Boolean(item?.is_played ?? item?.isPlayed ?? item?.played);
 }
 
-function getDjEmoji(item) {
-  const key = String(item?.dj_reaction || item?.djReaction || item?.dj_comment || "").trim();
-  if (!key) return null;
-  if (DJ_REACTION_EMOJI[key]) return DJ_REACTION_EMOJI[key];
-  if (["🔥", "⏳", "🚫", "✅", "👍", "👎", "😮"].includes(key)) return key;
-  return null;
+const DJ_REACTION_META = {
+  kabul_edildi: { label: "Kabul Edildi", emoji: "🔥" },
+  sirada: { label: "Sırada", emoji: "⏳" },
+  pas_gecildi: { label: "Pas Geçildi", emoji: "🚫" },
+  calindi: { label: "Çalındı", emoji: "✅" },
+  liked: { label: "Beğenildi", emoji: "👍" },
+  disliked: { label: "Beğenilmedi", emoji: "👎" },
+  surprised: { label: "Şaşırtıcı", emoji: "😮" },
+};
+
+function getDjReactionInfo(item) {
+  const raw = String(item?.dj_reaction || item?.djReaction || item?.dj_comment || "").trim();
+  if (!raw) return null;
+  if (DJ_REACTION_META[raw]) return DJ_REACTION_META[raw];
+  const normalized = raw.toLowerCase().replace(/\s+/g, "_");
+  if (DJ_REACTION_META[normalized]) return DJ_REACTION_META[normalized];
+  const emoji = DJ_REACTION_EMOJI[raw] || DJ_REACTION_EMOJI[normalized];
+  if (emoji) {
+    return { label: raw.replace(/_/g, " "), emoji };
+  }
+  if (["🔥", "⏳", "🚫", "✅", "👍", "👎", "😮"].includes(raw)) {
+    return { label: "DJ Tepkisi", emoji: raw };
+  }
+  return { label: raw, emoji: "🔥" };
 }
+
+const DjReactionBox = memo(function DjReactionBox({ reactionInfo, large = false }) {
+  if (!reactionInfo) return null;
+
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: large ? 5 : 4,
+        padding: large ? "7px 9px" : "6px 8px",
+        borderRadius: 10,
+        background: "rgba(255,255,255,0.03)",
+        border: "1px solid rgba(192,132,252,0.22)",
+        flexShrink: 0,
+      }}
+    >
+      <span
+        style={{
+          fontSize: large ? "0.74rem" : "0.7rem",
+          fontWeight: 700,
+          lineHeight: 1.15,
+          padding: large ? "3px 8px" : "2px 7px",
+          borderRadius: 6,
+          background: "rgba(139,92,246,0.42)",
+          border: "1px solid rgba(192,132,252,0.45)",
+          color: "#f5f3ff",
+          whiteSpace: "nowrap",
+        }}
+      >
+        {reactionInfo.label}
+      </span>
+
+      <span
+        title={reactionInfo.label}
+        aria-label={reactionInfo.label}
+        style={{
+          fontSize: large ? "1.32rem" : "1.18rem",
+          lineHeight: 1.1,
+          display: "grid",
+          placeItems: "center",
+        }}
+      >
+        {reactionInfo.emoji}
+      </span>
+    </div>
+  );
+});
 
 function getRequesterBadgeText(item) {
   const name = String(item?.requester_name || "").trim();
@@ -213,38 +281,20 @@ const VoteControls = memo(function VoteControls({ item, myVote, isBusy, onVote, 
   const iconSize = large ? 14 : 13;
 
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: large ? 8 : 6, flexShrink: 0 }}>
-      <div
+    <div style={{ display: "flex", alignItems: "center", gap: large ? 10 : 8, flexShrink: 0 }}>
+      <span
+        className="font-mono-num"
         style={{
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "flex-end",
-          justifyContent: "center",
-          lineHeight: 1.1,
+          minWidth: large ? 28 : 24,
+          textAlign: "right",
+          fontWeight: 800,
+          fontSize: large ? "1.22rem" : "1.1rem",
+          lineHeight: 1,
+          color: (item.score ?? 0) > 0 ? "#f3e8ff" : "#93c5fd",
         }}
       >
-        <span
-          className="font-mono-num"
-          style={{
-            fontSize: "0.58rem",
-            fontWeight: 700,
-            letterSpacing: "0.06em",
-            color: "var(--text-secondary)",
-          }}
-        >
-          SKOR
-        </span>
-        <span
-          className="font-mono-num"
-          style={{
-            fontWeight: 800,
-            fontSize: large ? "0.96rem" : "0.86rem",
-            color: (item.score ?? 0) > 0 ? "#f3e8ff" : "var(--text-secondary)",
-          }}
-        >
-          {item.score ?? 0}
-        </span>
-      </div>
+        {item.score ?? 0}
+      </span>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 3, flexShrink: 0 }}>
         <button
@@ -308,138 +358,113 @@ const StageTrackCard = memo(function StageTrackCard({
   const played = isTrackPlayed(item);
   const artworkSrc = getArtworkSrc(item);
   const previewSrc = getPreviewSrc(item);
-  const djEmoji = getDjEmoji(item);
+  const reactionInfo = getDjReactionInfo(item);
 
   return (
-    <div
-      style={{
-        padding: isFirst ? "11px 12px" : "9px 11px",
-        borderRadius: 12,
-        display: "flex",
-        alignItems: "center",
-        gap: 10,
-        minWidth: 0,
-        opacity: played ? 0.78 : 1,
-        background: played
-          ? "rgba(16,185,129,0.06)"
-          : isFirst
-          ? "linear-gradient(135deg, rgba(250,204,21,0.14), rgba(168,85,247,0.22))"
-          : "rgba(255,255,255,0.045)",
-        border: played
-          ? "1px solid rgba(52,211,153,0.32)"
-          : isFirst
-          ? "1px solid rgba(250,204,21,0.52)"
-          : "1px solid rgba(192,132,252,0.22)",
-      }}
-    >
-      <div
-        className="font-mono-num"
-        style={{
-          width: isFirst ? 30 : 26,
-          height: isFirst ? 30 : 26,
-          borderRadius: 8,
-          display: "grid",
-          placeItems: "center",
-          flexShrink: 0,
-          fontWeight: 800,
-          fontSize: isFirst ? "0.84rem" : "0.78rem",
-          background: isFirst ? "rgba(250,204,21,0.22)" : "rgba(192,132,252,0.16)",
-          color: isFirst ? "#fde047" : "#e9d5ff",
-          border: isFirst
-            ? "1px solid rgba(250,204,21,0.45)"
-            : "1px solid rgba(192,132,252,0.28)",
-        }}
-      >
-        {isFirst ? <Crown size={15} /> : `#${rank}`}
-      </div>
-
-      <TrackArtwork
-        src={artworkSrc}
-        alt={item.track_name}
-        size={isFirst ? 56 : 48}
-        radius={10}
-        iconSize={20}
-        highlight={!played}
-      />
-
+    <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
       <div
         style={{
           flex: 1,
-          minWidth: 0,
+          padding: isFirst ? "11px 12px" : "9px 11px",
+          borderRadius: 14,
           display: "flex",
           alignItems: "center",
           gap: 10,
+          minWidth: 0,
+          opacity: played ? 0.78 : 1,
+          background: played
+            ? "rgba(16,185,129,0.06)"
+            : isFirst
+            ? "linear-gradient(135deg, rgba(250,204,21,0.14), rgba(168,85,247,0.22))"
+            : "rgba(255,255,255,0.045)",
+          border: played
+            ? "1px solid rgba(52,211,153,0.32)"
+            : isFirst
+            ? "1px solid rgba(250,204,21,0.52)"
+            : "1px solid rgba(192,132,252,0.22)",
         }}
       >
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div
-            style={{
-              fontWeight: 700,
-              fontSize: isFirst ? "1rem" : "0.94rem",
-              lineHeight: 1.25,
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              color: played ? "#d1fae5" : isFirst ? "#fef9c3" : "inherit",
-            }}
-          >
-            {item.track_name}
-          </div>
-
-          <div
-            style={{
-              fontSize: isFirst ? "0.82rem" : "0.78rem",
-              color: "var(--text-secondary)",
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              marginTop: 2,
-            }}
-          >
-            {item.artist_name}
-          </div>
+        <div
+          className="font-mono-num"
+          style={{
+            width: isFirst ? 30 : 26,
+            height: isFirst ? 30 : 26,
+            borderRadius: 8,
+            display: "grid",
+            placeItems: "center",
+            flexShrink: 0,
+            fontWeight: 800,
+            fontSize: isFirst ? "0.84rem" : "0.78rem",
+            background: isFirst ? "rgba(250,204,21,0.22)" : "rgba(192,132,252,0.16)",
+            color: isFirst ? "#fde047" : "#e9d5ff",
+            border: isFirst
+              ? "1px solid rgba(250,204,21,0.45)"
+              : "1px solid rgba(192,132,252,0.28)",
+          }}
+        >
+          {isFirst ? <Crown size={15} /> : `#${rank}`}
         </div>
 
-        <PreviewButton
-          previewUrl={previewSrc}
-          isPlaying={isPlaying}
-          onToggle={onTogglePreview}
-          size={isFirst ? 34 : 30}
-          iconSize={isFirst ? 15 : 14}
+        <TrackArtwork
+          src={artworkSrc}
+          alt={item.track_name}
+          size={isFirst ? 56 : 48}
+          radius={10}
+          iconSize={20}
+          highlight={!played}
         />
-      </div>
 
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "flex-end",
-          justifyContent: "space-between",
-          alignSelf: "stretch",
-          gap: 6,
-          flexShrink: 0,
-        }}
-      >
-        {djEmoji ? (
-          <span
-            title="DJ Tepkisi"
-            aria-label={`DJ tepkisi ${djEmoji}`}
-            style={{
-              fontSize: isFirst ? "1rem" : "0.92rem",
-              lineHeight: 1,
-              flexShrink: 0,
-            }}
-          >
-            {djEmoji}
-          </span>
-        ) : (
-          <span style={{ height: 14, flexShrink: 0 }} />
-        )}
+        <div
+          style={{
+            flex: 1,
+            minWidth: 0,
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+          }}
+        >
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div
+              style={{
+                fontWeight: 700,
+                fontSize: isFirst ? "1rem" : "0.94rem",
+                lineHeight: 1.25,
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                color: played ? "#d1fae5" : isFirst ? "#fef9c3" : "inherit",
+              }}
+            >
+              {item.track_name}
+            </div>
 
-        <div style={{ marginTop: "auto" }}>
-          <VoteControls item={item} myVote={myVote} isBusy={isBusy} onVote={onVote} large />
+            <div
+              style={{
+                fontSize: isFirst ? "0.82rem" : "0.78rem",
+                color: "var(--text-secondary)",
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                marginTop: 2,
+              }}
+            >
+              {item.artist_name}
+            </div>
+          </div>
+
+          <PreviewButton
+            previewUrl={previewSrc}
+            isPlaying={isPlaying}
+            onToggle={onTogglePreview}
+            size={isFirst ? 34 : 30}
+            iconSize={isFirst ? 15 : 14}
+          />
         </div>
+
+        <VoteControls item={item} myVote={myVote} isBusy={isBusy} onVote={onVote} large />
       </div>
+
+      <DjReactionBox reactionInfo={reactionInfo} large />
     </div>
   );
 });
@@ -456,114 +481,89 @@ const CompactTrackRow = memo(function CompactTrackRow({
   const played = isTrackPlayed(item);
   const artworkSrc = getArtworkSrc(item);
   const previewSrc = getPreviewSrc(item);
-  const djEmoji = getDjEmoji(item);
+  const reactionInfo = getDjReactionInfo(item);
 
   return (
-    <div
-      className="dj-card"
-      style={{
-        padding: "8px 10px",
-        display: "flex",
-        alignItems: "center",
-        gap: 10,
-        minWidth: 0,
-        opacity: played ? 0.74 : 1,
-        borderColor: played ? "rgba(52,211,153,0.28)" : undefined,
-      }}
-    >
-      <span
-        className="font-mono-num"
-        style={{
-          width: 22,
-          textAlign: "center",
-          fontSize: "0.74rem",
-          color: "var(--text-secondary)",
-          flexShrink: 0,
-        }}
-      >
-        #{rank}
-      </span>
-
-      <TrackArtwork src={artworkSrc} alt={item.track_name} size={42} radius={8} iconSize={17} />
-
+    <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
       <div
+        className="dj-card"
         style={{
           flex: 1,
-          minWidth: 0,
+          padding: "8px 10px",
           display: "flex",
           alignItems: "center",
           gap: 10,
+          minWidth: 0,
+          opacity: played ? 0.74 : 1,
+          borderColor: played ? "rgba(52,211,153,0.28)" : undefined,
         }}
       >
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div
-            style={{
-              fontWeight: 600,
-              fontSize: "0.9rem",
-              lineHeight: 1.25,
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              color: played ? "#d1fae5" : "inherit",
-            }}
-          >
-            {item.track_name}
+        <span
+          className="font-mono-num"
+          style={{
+            width: 22,
+            textAlign: "center",
+            fontSize: "0.74rem",
+            color: "var(--text-secondary)",
+            flexShrink: 0,
+          }}
+        >
+          #{rank}
+        </span>
+
+        <TrackArtwork src={artworkSrc} alt={item.track_name} size={42} radius={8} iconSize={17} />
+
+        <div
+          style={{
+            flex: 1,
+            minWidth: 0,
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+          }}
+        >
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div
+              style={{
+                fontWeight: 600,
+                fontSize: "0.9rem",
+                lineHeight: 1.25,
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                color: played ? "#d1fae5" : "inherit",
+              }}
+            >
+              {item.track_name}
+            </div>
+
+            <div
+              style={{
+                fontSize: "0.76rem",
+                color: "var(--text-secondary)",
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                marginTop: 2,
+              }}
+            >
+              {item.artist_name}
+            </div>
           </div>
 
-          <div
-            style={{
-              fontSize: "0.76rem",
-              color: "var(--text-secondary)",
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              marginTop: 2,
-            }}
-          >
-            {item.artist_name}
-          </div>
+          <PreviewButton
+            previewUrl={previewSrc}
+            isPlaying={isPlaying}
+            onToggle={onTogglePreview}
+            size={30}
+            iconSize={14}
+          />
         </div>
 
-        <PreviewButton
-          previewUrl={previewSrc}
-          isPlaying={isPlaying}
-          onToggle={onTogglePreview}
-          size={30}
-          iconSize={14}
-        />
+        <VoteControls item={item} myVote={myVote} isBusy={isBusy} onVote={onVote} />
       </div>
 
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "flex-end",
-          justifyContent: "space-between",
-          alignSelf: "stretch",
-          gap: 6,
-          flexShrink: 0,
-        }}
-      >
-        {djEmoji ? (
-          <span
-            title="DJ Tepkisi"
-            aria-label={`DJ tepkisi ${djEmoji}`}
-            style={{
-              fontSize: "0.9rem",
-              lineHeight: 1,
-              flexShrink: 0,
-            }}
-          >
-            {djEmoji}
-          </span>
-        ) : (
-          <span style={{ height: 12, flexShrink: 0 }} />
-        )}
-
-        <div style={{ marginTop: "auto" }}>
-          <VoteControls item={item} myVote={myVote} isBusy={isBusy} onVote={onVote} />
-        </div>
-      </div>
+      <DjReactionBox reactionInfo={reactionInfo} />
     </div>
   );
 });
