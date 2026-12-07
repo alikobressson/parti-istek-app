@@ -89,52 +89,70 @@ function getDjReactionInfo(item) {
   return { label: raw, emoji: "🔥" };
 }
 
-const DjReactionBox = memo(function DjReactionBox({ reactionInfo, large = false }) {
-  if (!reactionInfo) return null;
+const DJ_REACTION_SLOT_WIDTH = 94;
 
+const DjReactionBox = memo(function DjReactionBox({ reactionInfo, large = false }) {
   return (
     <div
       style={{
+        width: DJ_REACTION_SLOT_WIDTH,
+        minWidth: DJ_REACTION_SLOT_WIDTH,
+        maxWidth: DJ_REACTION_SLOT_WIDTH,
+        flexShrink: 0,
         display: "flex",
-        flexDirection: "column",
         alignItems: "center",
         justifyContent: "center",
-        gap: large ? 5 : 4,
-        padding: large ? "7px 9px" : "6px 8px",
-        borderRadius: 10,
-        background: "rgba(255,255,255,0.03)",
-        border: "1px solid rgba(192,132,252,0.22)",
-        flexShrink: 0,
       }}
     >
-      <span
-        style={{
-          fontSize: large ? "0.74rem" : "0.7rem",
-          fontWeight: 700,
-          lineHeight: 1.15,
-          padding: large ? "3px 8px" : "2px 7px",
-          borderRadius: 6,
-          background: "rgba(139,92,246,0.42)",
-          border: "1px solid rgba(192,132,252,0.45)",
-          color: "#f5f3ff",
-          whiteSpace: "nowrap",
-        }}
-      >
-        {reactionInfo.label}
-      </span>
+      {reactionInfo ? (
+        <div
+          style={{
+            width: "100%",
+            boxSizing: "border-box",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: large ? 5 : 4,
+            padding: large ? "7px 6px" : "6px 6px",
+            borderRadius: 10,
+            background: "rgba(255,255,255,0.03)",
+            border: "1px solid rgba(192,132,252,0.22)",
+          }}
+        >
+          <span
+            style={{
+              maxWidth: "100%",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              fontSize: large ? "0.72rem" : "0.68rem",
+              fontWeight: 700,
+              lineHeight: 1.15,
+              padding: large ? "3px 7px" : "2px 6px",
+              borderRadius: 6,
+              background: "rgba(139,92,246,0.42)",
+              border: "1px solid rgba(192,132,252,0.45)",
+              color: "#f5f3ff",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {reactionInfo.label}
+          </span>
 
-      <span
-        title={reactionInfo.label}
-        aria-label={reactionInfo.label}
-        style={{
-          fontSize: large ? "1.32rem" : "1.18rem",
-          lineHeight: 1.1,
-          display: "grid",
-          placeItems: "center",
-        }}
-      >
-        {reactionInfo.emoji}
-      </span>
+          <span
+            title={reactionInfo.label}
+            aria-label={reactionInfo.label}
+            style={{
+              fontSize: large ? "1.32rem" : "1.18rem",
+              lineHeight: 1.1,
+              display: "grid",
+              placeItems: "center",
+            }}
+          >
+            {reactionInfo.emoji}
+          </span>
+        </div>
+      ) : null}
     </div>
   );
 });
@@ -361,10 +379,12 @@ const StageTrackCard = memo(function StageTrackCard({
   const reactionInfo = getDjReactionInfo(item);
 
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", minWidth: 0 }}>
       <div
         style={{
-          flex: 1,
+          flex: "1 1 0%",
+          width: 0,
+          boxSizing: "border-box",
           padding: isFirst ? "11px 12px" : "9px 11px",
           borderRadius: 14,
           display: "flex",
@@ -484,11 +504,13 @@ const CompactTrackRow = memo(function CompactTrackRow({
   const reactionInfo = getDjReactionInfo(item);
 
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", minWidth: 0 }}>
       <div
         className="dj-card"
         style={{
-          flex: 1,
+          flex: "1 1 0%",
+          width: 0,
+          boxSizing: "border-box",
           padding: "8px 10px",
           display: "flex",
           alignItems: "center",
