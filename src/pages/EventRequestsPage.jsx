@@ -89,7 +89,7 @@ function getDjReactionInfo(item) {
   return { label: raw, emoji: "🔥" };
 }
 
-const DJ_REACTION_SLOT_WIDTH = 76;
+const DJ_REACTION_SLOT_WIDTH = 36;
 
 const DjReactionBox = memo(function DjReactionBox({ reactionInfo, large = false }) {
   return (
@@ -106,45 +106,23 @@ const DjReactionBox = memo(function DjReactionBox({ reactionInfo, large = false 
     >
       {reactionInfo ? (
         <div
+          title={reactionInfo.label}
+          aria-label={reactionInfo.label}
           style={{
-            width: "100%",
+            width: large ? 34 : 32,
+            height: large ? 34 : 32,
             boxSizing: "border-box",
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: large ? 5 : 4,
-            padding: large ? "7px 6px" : "6px 6px",
+            display: "grid",
+            placeItems: "center",
             borderRadius: 10,
-            background: "rgba(255,255,255,0.03)",
-            border: "1px solid rgba(192,132,252,0.22)",
+            background: "rgba(139,92,246,0.16)",
+            border: "1px solid rgba(192,132,252,0.34)",
           }}
         >
           <span
             style={{
-              maxWidth: "100%",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              fontSize: large ? "0.72rem" : "0.68rem",
-              fontWeight: 700,
-              lineHeight: 1.15,
-              padding: large ? "3px 7px" : "2px 6px",
-              borderRadius: 6,
-              background: "rgba(139,92,246,0.42)",
-              border: "1px solid rgba(192,132,252,0.45)",
-              color: "#f5f3ff",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {reactionInfo.label}
-          </span>
-
-          <span
-            title={reactionInfo.label}
-            aria-label={reactionInfo.label}
-            style={{
-              fontSize: large ? "1.32rem" : "1.18rem",
-              lineHeight: 1.1,
+              fontSize: large ? "1.02rem" : "0.95rem",
+              lineHeight: 1,
               display: "grid",
               placeItems: "center",
             }}
