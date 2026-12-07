@@ -1293,17 +1293,11 @@ export default function EventRequestsPage() {
                     whiteSpace: "nowrap",
                   }}
                 >
-                  TOP {topFiveRequests.length} • CANLI SAHNE
+                  TOP {topFiveRequests.length} • EN ÇOK İSTEK ALANLAR
                 </span>
               </div>
 
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
-                <span
-                  className="font-mono-num"
-                  style={{ fontSize: "0.7rem", color: "var(--text-secondary)" }}
-                >
-                  EN ÇOK OY ALANLAR
-                </span>
 
                 <button
                   type="button"
