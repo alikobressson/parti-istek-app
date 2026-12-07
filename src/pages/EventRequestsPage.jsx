@@ -208,63 +208,89 @@ const PreviewButton = memo(function PreviewButton({
 });
 
 const VoteControls = memo(function VoteControls({ item, myVote, isBusy, onVote, large = false }) {
-  const btnSize = large ? 36 : 32;
-  const iconSize = large ? 18 : 17;
+  const btnWidth = large ? 34 : 30;
+  const btnHeight = large ? 22 : 20;
+  const iconSize = large ? 14 : 13;
 
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: large ? 6 : 4, flexShrink: 0 }}>
-      <button
-        type="button"
-        className="dj-btn dj-btn-secondary"
+    <div style={{ display: "flex", alignItems: "center", gap: large ? 8 : 6, flexShrink: 0 }}>
+      <div
         style={{
-          width: btnSize,
-          height: btnSize,
-          padding: 0,
-          display: "grid",
-          placeItems: "center",
-          borderColor: myVote === 1 ? "rgba(34,197,94,0.85)" : "rgba(34,197,94,0.32)",
-          background: myVote === 1 ? "rgba(34,197,94,0.22)" : "rgba(34,197,94,0.07)",
-          color: "#4ade80",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "flex-end",
+          justifyContent: "center",
+          lineHeight: 1.1,
         }}
-        disabled={isBusy}
-        onClick={() => onVote(item.id, 1)}
-        aria-label="Yukarı oy"
       >
-        <ArrowUp size={iconSize} strokeWidth={2.5} />
-      </button>
+        <span
+          className="font-mono-num"
+          style={{
+            fontSize: "0.58rem",
+            fontWeight: 700,
+            letterSpacing: "0.06em",
+            color: "var(--text-secondary)",
+          }}
+        >
+          SKOR
+        </span>
+        <span
+          className="font-mono-num"
+          style={{
+            fontWeight: 800,
+            fontSize: large ? "0.96rem" : "0.86rem",
+            color: (item.score ?? 0) > 0 ? "#f3e8ff" : "var(--text-secondary)",
+          }}
+        >
+          {item.score ?? 0}
+        </span>
+      </div>
 
-      <span
-        className="font-mono-num"
-        style={{
-          minWidth: large ? 32 : 26,
-          textAlign: "center",
-          fontWeight: 800,
-          fontSize: large ? "1rem" : "0.88rem",
-          color: (item.score ?? 0) > 0 ? "#f3e8ff" : "var(--text-secondary)",
-        }}
-      >
-        {item.score ?? 0}
-      </span>
+      <div style={{ display: "flex", flexDirection: "column", gap: 3, flexShrink: 0 }}>
+        <button
+          type="button"
+          className="dj-btn dj-btn-secondary"
+          style={{
+            width: btnWidth,
+            height: btnHeight,
+            minHeight: 0,
+            padding: 0,
+            borderRadius: 6,
+            display: "grid",
+            placeItems: "center",
+            borderColor: myVote === 1 ? "rgba(34,197,94,0.85)" : "rgba(34,197,94,0.32)",
+            background: myVote === 1 ? "rgba(34,197,94,0.22)" : "rgba(34,197,94,0.07)",
+            color: "#4ade80",
+          }}
+          disabled={isBusy}
+          onClick={() => onVote(item.id, 1)}
+          aria-label="Yukarı oy"
+        >
+          <ArrowUp size={iconSize} strokeWidth={2.5} />
+        </button>
 
-      <button
-        type="button"
-        className="dj-btn dj-btn-secondary"
-        style={{
-          width: btnSize,
-          height: btnSize,
-          padding: 0,
-          display: "grid",
-          placeItems: "center",
-          borderColor: myVote === -1 ? "rgba(239,68,68,0.85)" : "rgba(239,68,68,0.32)",
-          background: myVote === -1 ? "rgba(239,68,68,0.22)" : "rgba(239,68,68,0.07)",
-          color: "#f87171",
-        }}
-        disabled={isBusy}
-        onClick={() => onVote(item.id, -1)}
-        aria-label="Aşağı oy"
-      >
-        <ArrowDown size={iconSize} strokeWidth={2.5} />
-      </button>
+        <button
+          type="button"
+          className="dj-btn dj-btn-secondary"
+          style={{
+            width: btnWidth,
+            height: btnHeight,
+            minHeight: 0,
+            padding: 0,
+            borderRadius: 6,
+            display: "grid",
+            placeItems: "center",
+            borderColor: myVote === -1 ? "rgba(239,68,68,0.85)" : "rgba(239,68,68,0.32)",
+            background: myVote === -1 ? "rgba(239,68,68,0.22)" : "rgba(239,68,68,0.07)",
+            color: "#f87171",
+          }}
+          disabled={isBusy}
+          onClick={() => onVote(item.id, -1)}
+          aria-label="Aşağı oy"
+        >
+          <ArrowDown size={iconSize} strokeWidth={2.5} />
+        </button>
+      </div>
     </div>
   );
 });
@@ -283,7 +309,6 @@ const StageTrackCard = memo(function StageTrackCard({
   const artworkSrc = getArtworkSrc(item);
   const previewSrc = getPreviewSrc(item);
   const djEmoji = getDjEmoji(item);
-  const badgeText = getRequesterBadgeText(item);
 
   return (
     <div
@@ -331,22 +356,23 @@ const StageTrackCard = memo(function StageTrackCard({
       <TrackArtwork
         src={artworkSrc}
         alt={item.track_name}
-        size={isFirst ? 58 : 50}
+        size={isFirst ? 56 : 48}
         radius={10}
         iconSize={20}
         highlight={!played}
       />
 
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            minWidth: 0,
-          }}
-        >
-          <span
+      <div
+        style={{
+          flex: 1,
+          minWidth: 0,
+          display: "flex",
+          alignItems: "center",
+          gap: 10,
+        }}
+      >
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div
             style={{
               fontWeight: 700,
               fontSize: isFirst ? "1rem" : "0.94rem",
@@ -358,51 +384,30 @@ const StageTrackCard = memo(function StageTrackCard({
             }}
           >
             {item.track_name}
-          </span>
-        </div>
+          </div>
 
-        <div
-          style={{
-            fontSize: isFirst ? "0.82rem" : "0.78rem",
-            color: "var(--text-secondary)",
-            whiteSpace: "nowrap",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            marginTop: 2,
-          }}
-        >
-          {item.artist_name}
-        </div>
-
-        {badgeText && (
           <div
             style={{
-              marginTop: 4,
-              display: "inline-block",
-              maxWidth: "100%",
-              fontSize: "0.72rem",
-              color: "#e9d5ff",
-              background: "rgba(192,132,252,0.14)",
-              border: "1px solid rgba(192,132,252,0.25)",
-              borderRadius: 6,
-              padding: "1px 7px",
+              fontSize: isFirst ? "0.82rem" : "0.78rem",
+              color: "var(--text-secondary)",
               whiteSpace: "nowrap",
               overflow: "hidden",
               textOverflow: "ellipsis",
+              marginTop: 2,
             }}
           >
-            {badgeText}
+            {item.artist_name}
           </div>
-        )}
-      </div>
+        </div>
 
-      <PreviewButton
-        previewUrl={previewSrc}
-        isPlaying={isPlaying}
-        onToggle={onTogglePreview}
-        size={isFirst ? 36 : 32}
-        iconSize={isFirst ? 15 : 14}
-      />
+        <PreviewButton
+          previewUrl={previewSrc}
+          isPlaying={isPlaying}
+          onToggle={onTogglePreview}
+          size={isFirst ? 34 : 30}
+          iconSize={isFirst ? 15 : 14}
+        />
+      </div>
 
       <div
         style={{
@@ -452,7 +457,6 @@ const CompactTrackRow = memo(function CompactTrackRow({
   const artworkSrc = getArtworkSrc(item);
   const previewSrc = getPreviewSrc(item);
   const djEmoji = getDjEmoji(item);
-  const badgeText = getRequesterBadgeText(item);
 
   return (
     <div
@@ -482,16 +486,17 @@ const CompactTrackRow = memo(function CompactTrackRow({
 
       <TrackArtwork src={artworkSrc} alt={item.track_name} size={42} radius={8} iconSize={17} />
 
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            minWidth: 0,
-          }}
-        >
-          <span
+      <div
+        style={{
+          flex: 1,
+          minWidth: 0,
+          display: "flex",
+          alignItems: "center",
+          gap: 10,
+        }}
+      >
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div
             style={{
               fontWeight: 600,
               fontSize: "0.9rem",
@@ -503,31 +508,30 @@ const CompactTrackRow = memo(function CompactTrackRow({
             }}
           >
             {item.track_name}
-          </span>
+          </div>
+
+          <div
+            style={{
+              fontSize: "0.76rem",
+              color: "var(--text-secondary)",
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              marginTop: 2,
+            }}
+          >
+            {item.artist_name}
+          </div>
         </div>
 
-        <div
-          style={{
-            fontSize: "0.76rem",
-            color: "var(--text-secondary)",
-            whiteSpace: "nowrap",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            marginTop: 2,
-          }}
-        >
-          {item.artist_name}
-          {badgeText ? ` • ${badgeText}` : ""}
-        </div>
+        <PreviewButton
+          previewUrl={previewSrc}
+          isPlaying={isPlaying}
+          onToggle={onTogglePreview}
+          size={30}
+          iconSize={14}
+        />
       </div>
-
-      <PreviewButton
-        previewUrl={previewSrc}
-        isPlaying={isPlaying}
-        onToggle={onTogglePreview}
-        size={32}
-        iconSize={14}
-      />
 
       <div
         style={{
