@@ -224,7 +224,7 @@ export default function RequestSongPage() {
       throw new DOMException("Aborted", "AbortError");
     }
 
-    const { data, error } = await supabase.functions.invoke("search-track", {
+    const { data, error } = await supabase.functions.invoke("search-tracks", {
       body: { q },
     });
 
@@ -246,7 +246,7 @@ export default function RequestSongPage() {
   async function searchTracksWithFallback(q, signal) {
     const errors = [];
 
-    // 1) Öncelikle Supabase Edge Function ("search-track") üzerinden ara (mobil ağ/CORS engellerini aşar)
+    // 1) Öncelikle Supabase Edge Function ("search-tracks") üzerinden ara (mobil ağ/CORS engellerini aşar)
     try {
       const fnTracks = await searchViaEdgeFunction(q, signal);
       if (fnTracks.length > 0) {
