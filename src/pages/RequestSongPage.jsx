@@ -199,12 +199,69 @@ export default function RequestSongPage() {
       });
   }
 
+  function normalizeFunctionTracks(rawTracks) {
+    return (Array.isArray(rawTracks) ? rawTracks : [])
+      .map((item) => {
+        const rawArtwork =
+          typeof item?.artwork_url === "string" ? item.artwork_url.trim() : "";
+        const upgradeArtwork = rawArtwork
+          ? rawArtwork.replace(/(\d+)x\1bb/i, "300x300bb")
+          : "";
+        return {
+          spotify_track_id: item?.spotify_track_id ? String(item.spotify_track_id) : null,
+          track_name: item?.track_name || "",
+          artist_name: item?.artist_name || "",
+          album_name: item?.album_name || "",
+          artwork_url: upgradeArtwork,
+          preview_url: typeof item?.preview_url === "string" ? item.preview_url.trim() : "",
+        };
+      })
+      .filter((t) => t.track_name || t.artist_name);
+  }
+
+  async function searchViaEdgeFunction(q, signal) {
+    if (signal?.aborted) {
+      throw new DOMException("Aborted", "AbortError");
+    }
+
+    const { data, error } = await supabase.functions.invoke("search-track", {
+      body: { q },
+    });
+
+    if (signal?.aborted) {
+      throw new DOMException("Aborted", "AbortError");
+    }
+
+    if (error) {
+      throw new Error(error.message || "Edge Function arama hatası");
+    }
+
+    if (data?.error && (!Array.isArray(data?.tracks) || data.tracks.length === 0)) {
+      throw new Error(data.error);
+    }
+
+    return normalizeFunctionTracks(data?.tracks);
+  }
+
   async function searchTracksWithFallback(q, signal) {
-    const encoded = encodeURIComponent(q);
     const errors = [];
+
+    // 1) Öncelikle Supabase Edge Function ("search-track") üzerinden ara (mobil ağ/CORS engellerini aşar)
+    try {
+      const fnTracks = await searchViaEdgeFunction(q, signal);
+      if (fnTracks.length > 0) {
+        return prioritizeTurkeyTracks(fnTracks, q);
+      }
+      return [];
+    } catch (err) {
+      if (err?.name === "AbortError") throw err;
+      errors.push(`Edge Function: ${err?.message || "yanıt yok"}`);
+    }
+
+    // 2) Edge Function hatası durumunda istemci tarafı yedekleri dene
+    const encoded = encodeURIComponent(q);
     const collected = [];
 
-    // 1) Öncelikle Türkiye (country=TR) iTunes kataloğu
     try {
       const trRes = await fetchSearchJson(
         `https://itunes.apple.com/search?term=${encoded}&media=music&entity=song&country=TR&limit=15`,
@@ -216,7 +273,6 @@ export default function RequestSongPage() {
       errors.push(`iTunes TR: ${err?.message || "yanıt yok"}`);
     }
 
-    // 2) TR sonuçları azsa veya boşsa genel iTunes kataloğu ile tamamla
     if (collected.length < 5) {
       try {
         const globalRes = await fetchSearchJson(
@@ -234,7 +290,6 @@ export default function RequestSongPage() {
       return prioritizeTurkeyTracks(collected, q);
     }
 
-    // 3) iTunes tamamen yanıtsızsa Deezer fallback
     try {
       const deezerRes = await fetchSearchJson(
         `https://api.deezer.com/search?q=${encoded}&limit=15`,
