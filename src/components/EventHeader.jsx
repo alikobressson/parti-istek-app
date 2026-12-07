@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
-const APP_NAME = "Parti İstek";
-const APP_TAGLINE = "Canlı Şarkı & Oylama";
+const APP_NAME = "Song Request Board";
+const APP_TAGLINE = "Şarkı İstekleri & Oylama";
 
 function computeRemaining(startsAt) {
   if (!startsAt) return null;

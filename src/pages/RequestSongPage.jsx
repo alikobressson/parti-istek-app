@@ -28,6 +28,64 @@ function getTrackUniqueKey(track, index = 0) {
   return `${t}__${a}__${index}`;
 }
 
+async function fetchJsonWithTimeout(url, timeoutMs = 7000) {
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    const res = await fetch(url, controller ? { signal: controller.signal } : undefined);
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    return await res.json();
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function searchCatalogTracks(query) {
+  const encoded = encodeURIComponent(query);
+
+  // 1) iTunes Search API
+  try {
+    const itunesJson = await fetchJsonWithTimeout(
+      `https://itunes.apple.com/search?term=${encoded}&media=music&entity=song&limit=15`
+    );
+    const items = Array.isArray(itunesJson?.results) ? itunesJson.results : [];
+    if (items.length > 0) {
+      return items.map((item) => ({
+        spotify_track_id: item.trackId ? `it_${item.trackId}` : null,
+        track_name: item.trackName || item.collectionName || "Bilinmeyen Şarkı",
+        artist_name: item.artistName || "Bilinmeyen Sanatçı",
+        album_name: item.collectionName || null,
+        artwork_url: item.artworkUrl100
+          ? String(item.artworkUrl100).replace("100x100bb", "300x300bb")
+          : item.artworkUrl60 || null,
+        preview_url: item.previewUrl || null,
+      }));
+    }
+  } catch {
+    // Fallback to Deezer below
+  }
+
+  // 2) Deezer public search fallback
+  const dzJson = await fetchJsonWithTimeout(
+    `https://api.deezer.com/search?q=${encoded}&limit=15`
+  );
+  const dzItems = Array.isArray(dzJson?.data) ? dzJson.data : [];
+  return dzItems.map((item) => ({
+    spotify_track_id: item.id ? `dz_${item.id}` : null,
+    track_name: item.title || item.title_short || "Bilinmeyen Şarkı",
+    artist_name: item.artist?.name || "Bilinmeyen Sanatçı",
+    album_name: item.album?.title || null,
+    artwork_url:
+      item.album?.cover_medium ||
+      item.album?.cover_big ||
+      item.album?.cover_small ||
+      null,
+    preview_url: item.preview || null,
+  }));
+}
+
 export default function RequestSongPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
@@ -143,26 +201,10 @@ export default function RequestSongPage() {
 
     const timer = setTimeout(async () => {
       try {
-        const url = `https://itunes.apple.com/search?term=${encodeURIComponent(
-          q
-        )}&media=music&entity=song&limit=15`;
-        const res = await fetch(url);
-        if (!res.ok) throw new Error("Arama servisine ulaşılamadı.");
-        const json = await res.json();
+        const mapped = await searchCatalogTracks(q);
         if (cancelled) return;
-
-        const mapped = (json?.results || []).map((item) => ({
-          spotify_track_id: item.trackId ? String(item.trackId) : null,
-          track_name: item.trackName || "Bilinmeyen Şarkı",
-          artist_name: item.artistName || "Bilinmeyen Sanatçı",
-          album_name: item.collectionName || null,
-          artwork_url: item.artworkUrl100
-            ? String(item.artworkUrl100).replace("100x100bb", "300x300bb")
-            : null,
-          preview_url: item.previewUrl || null,
-        }));
-
         setResults(mapped);
+        setSearchError("");
       } catch {
         if (!cancelled) {
           setSearchError("Şarkılar aranırken bir hata oluştu.");

@@ -742,7 +742,7 @@ export default function AdminPage() {
           <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
             <img
               src="/images/dj-logo.png"
-              alt="Parti İstek"
+              alt="Song Request Board"
               style={{ width: 32, height: 32, borderRadius: 8, objectFit: "cover" }}
             />
             <h1 style={{ margin: 0, fontSize: "1.3rem" }}>DJ / Admin Girişi</h1>
@@ -860,7 +860,7 @@ export default function AdminPage() {
         >
           <img
             src="/images/dj-logo.png"
-            alt="Parti İstek"
+            alt="Song Request Board"
             loading="eager"
             decoding="async"
             style={{

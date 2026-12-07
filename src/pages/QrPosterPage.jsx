@@ -73,7 +73,7 @@ export default function QrPosterPage() {
   const dateLabel = formatPosterDate(eventInfo?.starts_at);
 
   const whatsappShareHref = useMemo(() => {
-    const title = eventInfo?.title || "Parti İstek";
+    const title = eventInfo?.title || "Song Request Board";
     const timePart = dateLabel ? ` • ${dateLabel}` : "";
     const text = `🎶 ${title}${timePart}
 Şarkını iste ve oy ver:
@@ -254,7 +254,7 @@ ${directRequestsUrl}`;
           <div style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
             <img
               src="/images/dj-logo.png"
-              alt="Parti İstek"
+              alt="Song Request Board"
               style={{ width: 28, height: 28, borderRadius: 7, objectFit: "cover" }}
             />
             <span style={{ fontSize: "0.85rem", fontWeight: 700, letterSpacing: "0.04em", color: "#e9d5ff" }}>
