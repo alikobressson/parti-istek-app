@@ -11,7 +11,6 @@ import {
   RefreshCw,
   Play,
   Pause,
-  CheckCircle2,
   MessageSquare,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
@@ -27,6 +26,16 @@ const DJ_REACTION_EMOJI = {
   liked: "👍",
   disliked: "👎",
   surprised: "😮",
+};
+
+const DJ_REACTION_META = {
+  kabul_edildi: { label: "Kabul Edildi", emoji: "🔥" },
+  sirada: { label: "Sırada", emoji: "⏳" },
+  pas_gecildi: { label: "Pas Geçildi", emoji: "🚫" },
+  calindi: { label: "Çalındı", emoji: "✅" },
+  liked: { label: "Beğenildi", emoji: "👍" },
+  disliked: { label: "Beğenilmedi", emoji: "👎" },
+  surprised: { label: "Şaşırtıcı", emoji: "😮" },
 };
 
 function getVoterToken() {
@@ -64,16 +73,6 @@ function isTrackPlayed(item) {
   return Boolean(item?.is_played ?? item?.isPlayed ?? item?.played);
 }
 
-const DJ_REACTION_META = {
-  kabul_edildi: { label: "Kabul Edildi", emoji: "🔥" },
-  sirada: { label: "Sırada", emoji: "⏳" },
-  pas_gecildi: { label: "Pas Geçildi", emoji: "🚫" },
-  calindi: { label: "Çalındı", emoji: "✅" },
-  liked: { label: "Beğenildi", emoji: "👍" },
-  disliked: { label: "Beğenilmedi", emoji: "👎" },
-  surprised: { label: "Şaşırtıcı", emoji: "😮" },
-};
-
 function getDjReactionInfo(item) {
   const raw = String(item?.dj_reaction || item?.djReaction || item?.dj_comment || "").trim();
   if (!raw) return null;
@@ -90,56 +89,92 @@ function getDjReactionInfo(item) {
   return { label: raw, emoji: "🔥" };
 }
 
-const DJ_REACTION_SLOT_WIDTH = 36;
-
-const DjReactionBox = memo(function DjReactionBox({ reactionInfo, large = false }) {
-  return (
-    <div
-      style={{
-        width: DJ_REACTION_SLOT_WIDTH,
-        minWidth: DJ_REACTION_SLOT_WIDTH,
-        maxWidth: DJ_REACTION_SLOT_WIDTH,
-        flexShrink: 0,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-      }}
-    >
-      {reactionInfo ? (
-        <div
-          title={reactionInfo.label}
-          aria-label={reactionInfo.label}
-          style={{
-            width: large ? 34 : 32,
-            height: large ? 34 : 32,
-            boxSizing: "border-box",
-            display: "grid",
-            placeItems: "center",
-            borderRadius: 10,
-            background: "rgba(139,92,246,0.16)",
-            border: "1px solid rgba(192,132,252,0.34)",
-          }}
-        >
-          <span
-            style={{
-              fontSize: large ? "1.02rem" : "0.95rem",
-              lineHeight: 1,
-              display: "grid",
-              placeItems: "center",
-            }}
-          >
-            {reactionInfo.emoji}
-          </span>
-        </div>
-      ) : null}
-    </div>
-  );
-});
-
 function computeNextScore(row, delta) {
   const currentScore = Number(row?.score ?? 0);
   return currentScore + delta;
 }
+
+const RankAndReactionColumn = memo(function RankAndReactionColumn({
+  rank,
+  isFirst = false,
+  reactionInfo,
+}) {
+  const slotSize = isFirst ? 26 : 24;
+
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "flex-start",
+        justifyContent: "flex-start",
+        gap: 4,
+        flexShrink: 0,
+        alignSelf: "stretch",
+      }}
+    >
+      <div
+        className="font-mono-num"
+        style={{
+          width: slotSize,
+          height: slotSize,
+          borderRadius: 7,
+          display: "grid",
+          placeItems: "center",
+          flexShrink: 0,
+          fontWeight: 800,
+          fontSize: "0.72rem",
+          lineHeight: 1,
+          background: isFirst ? "rgba(250,204,21,0.22)" : "rgba(192,132,252,0.16)",
+          color: isFirst ? "#fde047" : "#e9d5ff",
+          border: isFirst
+            ? "1px solid rgba(250,204,21,0.45)"
+            : "1px solid rgba(192,132,252,0.28)",
+        }}
+      >
+        {isFirst ? <Crown size={13} /> : `#${rank}`}
+      </div>
+
+      <div
+        style={{
+          width: slotSize,
+          height: slotSize,
+          flexShrink: 0,
+          display: "grid",
+          placeItems: "center",
+        }}
+      >
+        {reactionInfo ? (
+          <div
+            title={reactionInfo.label}
+            aria-label={reactionInfo.label}
+            style={{
+              width: slotSize,
+              height: slotSize,
+              boxSizing: "border-box",
+              display: "grid",
+              placeItems: "center",
+              borderRadius: 7,
+              background: "rgba(139,92,246,0.16)",
+              border: "1px solid rgba(192,132,252,0.34)",
+            }}
+          >
+            <span
+              style={{
+                fontSize: isFirst ? "0.9rem" : "0.84rem",
+                lineHeight: 1,
+                display: "grid",
+                placeItems: "center",
+              }}
+            >
+              {reactionInfo.emoji}
+            </span>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+});
 
 const TrackArtwork = memo(function TrackArtwork({
   src,
@@ -324,61 +359,50 @@ const StageTrackCard = memo(function StageTrackCard({
   const reactionInfo = getDjReactionInfo(item);
 
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 6, width: "100%", minWidth: 0 }}>
+    <div
+      className={isRankShifted ? "rank-shift-flash" : undefined}
+      style={{
+        width: "100%",
+        boxSizing: "border-box",
+        padding: "8px 9px",
+        borderRadius: 14,
+        display: "flex",
+        alignItems: "flex-start",
+        gap: 7,
+        minWidth: 0,
+        opacity: played ? 0.78 : 1,
+        transition: "border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease",
+        background: played
+          ? "rgba(16,185,129,0.06)"
+          : isFirst
+          ? "linear-gradient(135deg, rgba(250,204,21,0.14), rgba(168,85,247,0.22))"
+          : "rgba(255,255,255,0.045)",
+        border: isUpdatingOrder
+          ? "1px solid rgba(192,132,252,0.68)"
+          : played
+          ? "1px solid rgba(52,211,153,0.32)"
+          : isFirst
+          ? "1px solid rgba(250,204,21,0.52)"
+          : "1px solid rgba(192,132,252,0.22)",
+        boxShadow: isUpdatingOrder ? "0 0 0 1px rgba(168,85,247,0.25)" : undefined,
+      }}
+    >
+      <RankAndReactionColumn rank={rank} isFirst={isFirst} reactionInfo={reactionInfo} />
+
       <div
-        className={isRankShifted ? "rank-shift-flash" : undefined}
         style={{
-          flex: "1 1 0%",
-          width: 0,
-          boxSizing: "border-box",
-          padding: isFirst ? "9px 8px" : "8px 8px",
-          borderRadius: 14,
+          flex: "1 1 auto",
+          minWidth: 0,
           display: "flex",
           alignItems: "center",
-          gap: 6,
-          minWidth: 0,
-          opacity: played ? 0.78 : 1,
-          transition: "border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease",
-          background: played
-            ? "rgba(16,185,129,0.06)"
-            : isFirst
-            ? "linear-gradient(135deg, rgba(250,204,21,0.14), rgba(168,85,247,0.22))"
-            : "rgba(255,255,255,0.045)",
-          border: isUpdatingOrder
-            ? "1px solid rgba(192,132,252,0.68)"
-            : played
-            ? "1px solid rgba(52,211,153,0.32)"
-            : isFirst
-            ? "1px solid rgba(250,204,21,0.52)"
-            : "1px solid rgba(192,132,252,0.22)",
-          boxShadow: isUpdatingOrder ? "0 0 0 1px rgba(168,85,247,0.25)" : undefined,
+          gap: 7,
+          alignSelf: "center",
         }}
       >
-        <div
-          className="font-mono-num"
-          style={{
-            width: isFirst ? 24 : 22,
-            height: isFirst ? 24 : 22,
-            borderRadius: 7,
-            display: "grid",
-            placeItems: "center",
-            flexShrink: 0,
-            fontWeight: 800,
-            fontSize: "0.72rem",
-            background: isFirst ? "rgba(250,204,21,0.22)" : "rgba(192,132,252,0.16)",
-            color: isFirst ? "#fde047" : "#e9d5ff",
-            border: isFirst
-              ? "1px solid rgba(250,204,21,0.45)"
-              : "1px solid rgba(192,132,252,0.28)",
-          }}
-        >
-          {isFirst ? <Crown size={13} /> : `#${rank}`}
-        </div>
-
         <TrackArtwork
           src={artworkSrc}
           alt={item.track_name}
-          size={isFirst ? 44 : 38}
+          size={isFirst ? 46 : 40}
           radius={8}
           iconSize={16}
           highlight={!played}
@@ -397,7 +421,7 @@ const StageTrackCard = memo(function StageTrackCard({
             <div
               style={{
                 fontWeight: 700,
-                fontSize: isFirst ? "0.92rem" : "0.86rem",
+                fontSize: isFirst ? "0.94rem" : "0.88rem",
                 lineHeight: 1.25,
                 whiteSpace: "nowrap",
                 overflow: "hidden",
@@ -461,8 +485,6 @@ const StageTrackCard = memo(function StageTrackCard({
 
         <VoteControls item={item} myVote={myVote} isBusy={isBusy} onVote={onVote} large />
       </div>
-
-      <DjReactionBox reactionInfo={reactionInfo} large />
     </div>
   );
 });
@@ -484,41 +506,38 @@ const CompactTrackRow = memo(function CompactTrackRow({
   const reactionInfo = getDjReactionInfo(item);
 
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 6, width: "100%", minWidth: 0 }}>
+    <div
+      className={isRankShifted ? "dj-card rank-shift-flash" : "dj-card"}
+      style={{
+        width: "100%",
+        boxSizing: "border-box",
+        padding: "7px 9px",
+        display: "flex",
+        alignItems: "flex-start",
+        gap: 7,
+        minWidth: 0,
+        opacity: played ? 0.74 : 1,
+        transition: "border-color 0.25s ease, box-shadow 0.25s ease",
+        borderColor: isUpdatingOrder
+          ? "rgba(192,132,252,0.68)"
+          : played
+          ? "rgba(52,211,153,0.28)"
+          : undefined,
+      }}
+    >
+      <RankAndReactionColumn rank={rank} reactionInfo={reactionInfo} />
+
       <div
-        className={isRankShifted ? "dj-card rank-shift-flash" : "dj-card"}
         style={{
-          flex: "1 1 0%",
-          width: 0,
-          boxSizing: "border-box",
-          padding: "7px 8px",
+          flex: "1 1 auto",
+          minWidth: 0,
           display: "flex",
           alignItems: "center",
-          gap: 6,
-          minWidth: 0,
-          opacity: played ? 0.74 : 1,
-          transition: "border-color 0.25s ease, box-shadow 0.25s ease",
-          borderColor: isUpdatingOrder
-            ? "rgba(192,132,252,0.68)"
-            : played
-            ? "rgba(52,211,153,0.28)"
-            : undefined,
+          gap: 7,
+          alignSelf: "center",
         }}
       >
-        <span
-          className="font-mono-num"
-          style={{
-            width: 20,
-            textAlign: "center",
-            fontSize: "0.7rem",
-            color: "var(--text-secondary)",
-            flexShrink: 0,
-          }}
-        >
-          #{rank}
-        </span>
-
-        <TrackArtwork src={artworkSrc} alt={item.track_name} size={36} radius={8} iconSize={15} />
+        <TrackArtwork src={artworkSrc} alt={item.track_name} size={38} radius={8} iconSize={15} />
 
         <div
           style={{
@@ -597,8 +616,6 @@ const CompactTrackRow = memo(function CompactTrackRow({
 
         <VoteControls item={item} myVote={myVote} isBusy={isBusy} onVote={onVote} />
       </div>
-
-      <DjReactionBox reactionInfo={reactionInfo} />
     </div>
   );
 });
@@ -763,29 +780,32 @@ export default function EventRequestsPage() {
     }, durationMs);
   }, []);
 
-  const refreshRequestsOnly = useCallback(async (eventId, force = false) => {
-    if (!eventId) return;
-    const now = Date.now();
-    if (!force && now - lastSyncRef.current < 450) return;
-    lastSyncRef.current = now;
+  const refreshRequestsOnly = useCallback(
+    async (eventId, force = false) => {
+      if (!eventId) return;
+      const now = Date.now();
+      if (!force && now - lastSyncRef.current < 450) return;
+      lastSyncRef.current = now;
 
-    const { data: reqRows, error: reqErr } = await supabase
-      .from("song_requests")
-      .select("*")
-      .eq("event_id", eventId)
-      .order("score", { ascending: false })
-      .order("created_at", { ascending: true });
+      const { data: reqRows, error: reqErr } = await supabase
+        .from("song_requests")
+        .select("*")
+        .eq("event_id", eventId)
+        .order("score", { ascending: false })
+        .order("created_at", { ascending: true });
 
-    if (reqErr) {
-      setError("İstek listesi güncellenemedi. Lütfen tekrar dene.");
-      return;
-    }
+      if (reqErr) {
+        setError("İstek listesi güncellenemedi. Lütfen tekrar dene.");
+        return;
+      }
 
-    if (Array.isArray(reqRows)) {
-      setRequests(reqRows);
-      applySortedOrderNow(reqRows);
-    }
-  }, [applySortedOrderNow]);
+      if (Array.isArray(reqRows)) {
+        setRequests(reqRows);
+        applySortedOrderNow(reqRows);
+      }
+    },
+    [applySortedOrderNow]
+  );
 
   const handleManualRefresh = useCallback(async () => {
     if (!eventInfo?.id || refreshing) return;
@@ -1169,12 +1189,15 @@ export default function EventRequestsPage() {
               style={{
                 textDecoration: "none",
                 height: 36,
-                width: 36,
-                padding: 0,
+                padding: "0 10px",
                 borderRadius: 11,
                 display: "inline-flex",
                 alignItems: "center",
                 justifyContent: "center",
+                gap: 5,
+                fontSize: "0.78rem",
+                fontWeight: 700,
+                whiteSpace: "nowrap",
                 flexShrink: 0,
                 borderColor: "rgba(192,132,252,0.42)",
                 background: "rgba(139,92,246,0.16)",
@@ -1182,6 +1205,7 @@ export default function EventRequestsPage() {
               }}
             >
               <MessageSquare size={15} />
+              <span>Not Gönder</span>
             </Link>
 
             <Link
@@ -1290,36 +1314,27 @@ export default function EventRequestsPage() {
                 </span>
               </div>
 
-              <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
-                <span
-                  className="font-mono-num"
-                  style={{ fontSize: "0.7rem", color: "var(--text-secondary)" }}
-                >
-                  
-                </span>
-
-                <button
-                  type="button"
-                  className="dj-btn dj-btn-secondary"
-                  onClick={handleManualRefresh}
-                  disabled={refreshing}
-                  aria-label="Listeyi yenile"
-                  title="Listeyi yenile"
-                  style={{
-                    height: 26,
-                    padding: "0 8px",
-                    fontSize: "0.7rem",
-                    fontWeight: 700,
-                    borderRadius: 8,
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 4,
-                  }}
-                >
-                  <RefreshCw size={12} className={refreshing ? "refresh-spin" : undefined} />
-                  <span>{refreshing ? "Yenileniyor" : "Yenile"}</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                className="dj-btn dj-btn-secondary"
+                onClick={handleManualRefresh}
+                disabled={refreshing}
+                aria-label="Listeyi yenile"
+                title="Listeyi yenile"
+                style={{
+                  height: 26,
+                  padding: "0 8px",
+                  fontSize: "0.7rem",
+                  fontWeight: 700,
+                  borderRadius: 8,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 4,
+                }}
+              >
+                <RefreshCw size={12} className={refreshing ? "refresh-spin" : undefined} />
+                <span>{refreshing ? "Yenileniyor" : "Yenile"}</span>
+              </button>
             </div>
 
             <div style={{ display: "grid", gap: 9 }}>
