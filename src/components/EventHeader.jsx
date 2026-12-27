@@ -294,10 +294,10 @@ export default function EventHeader({ eventInfo, children }) {
               paddingTop: 12,
               borderTop: "1px solid rgba(255,255,255,0.08)",
               display: "flex",
-              flexWrap: "nowrap",
+              flexWrap: "wrap",
               alignItems: "center",
               justifyContent: "space-between",
-              gap: 6,
+              gap: 8,
               minWidth: 0,
             }}
           >
@@ -357,6 +357,7 @@ export default function EventHeader({ eventInfo, children }) {
                   alignItems: "center",
                   justifyContent: "flex-end",
                   gap: 6,
+                  flexWrap: "wrap",
                   flex: "1 1 auto",
                   minWidth: 0,
                 }}
