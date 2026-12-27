@@ -18,17 +18,31 @@ export default function EventMessagePage() {
     let active = true;
     async function loadEvent() {
       setLoadingEvent(true);
-      const { data } = await supabase
+      const { data, error: fetchErr } = await supabase
         .from("events")
         .select("*")
         .eq("slug", slug)
         .maybeSingle();
-      if (active) {
+
+      if (!active) return;
+
+      if (fetchErr) {
+        setError(
+          `Etkinlik yüklenemedi (${fetchErr.message}${fetchErr.code ? ` • ${fetchErr.code}` : ""}).`
+        );
+        setEventInfo(null);
+      } else {
         setEventInfo(data || null);
-        setLoadingEvent(false);
       }
+      setLoadingEvent(false);
     }
-    if (slug) loadEvent();
+
+    if (slug) {
+      loadEvent();
+    } else {
+      setLoadingEvent(false);
+    }
+
     return () => {
       active = false;
     };
@@ -66,7 +80,9 @@ export default function EventMessagePage() {
     setSubmitting(false);
 
     if (insErr) {
-      setError("Not gönderilemedi. Lütfen tekrar dene.");
+      setError(
+        `Not gönderilemedi (${insErr.message}${insErr.code ? ` • ${insErr.code}` : ""}).`
+      );
       return;
     }
 
@@ -76,7 +92,10 @@ export default function EventMessagePage() {
   }
 
   return (
-    <div className="page-shell" style={{ maxWidth: 520, margin: "0 auto", padding: "18px 14px 40px" }}>
+    <div
+      className="page-shell"
+      style={{ maxWidth: 520, margin: "0 auto", padding: "18px 14px 40px" }}
+    >
       <div style={{ marginBottom: 14 }}>
         <Link
           to={`/e/${slug}`}
@@ -96,26 +115,58 @@ export default function EventMessagePage() {
       </div>
 
       <section className="dj-card" style={{ padding: 20 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            marginBottom: 6,
+          }}
+        >
           <MessageSquare size={22} color="#c084fc" />
           <h1 style={{ margin: 0, fontSize: "1.2rem" }}>DJ'e Not Gönder</h1>
         </div>
 
         {loadingEvent ? (
-          <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem" }}>Etkinlik yükleniyor...</p>
+          <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem" }}>
+            Etkinlik yükleniyor...
+          </p>
         ) : !eventInfo ? (
-          <p style={{ color: "#fda4af", fontSize: "0.9rem" }}>Etkinlik bulunamadı.</p>
+          <p style={{ color: "#fda4af", fontSize: "0.9rem" }}>
+            {error || "Etkinlik bulunamadı."}
+          </p>
         ) : sent ? (
-          <div style={{ display: "grid", gap: 14, paddingTop: 12, textAlign: "center" }}>
-            <CheckCircle2 size={40} color="#34d399" style={{ margin: "0 auto" }} />
+          <div
+            style={{
+              display: "grid",
+              gap: 14,
+              paddingTop: 12,
+              textAlign: "center",
+            }}
+          >
+            <CheckCircle2
+              size={40}
+              color="#34d399"
+              style={{ margin: "0 auto" }}
+            />
             <div style={{ fontSize: "1rem", fontWeight: 700, color: "#ecfdf5" }}>
               Notun DJ'e iletildi!
             </div>
-            <div style={{ display: "flex", justifyContent: "center", gap: 10, flexWrap: "wrap" }}>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "center",
+                gap: 10,
+                flexWrap: "wrap",
+              }}
+            >
               <button
                 type="button"
                 className="dj-btn dj-btn-secondary"
-                onClick={() => setSent(false)}
+                onClick={() => {
+                  setError("");
+                  setSent(false);
+                }}
                 style={{ padding: "9px 14px", fontSize: "0.86rem" }}
               >
                 Yeni Not Gönder
@@ -123,18 +174,30 @@ export default function EventMessagePage() {
               <Link
                 to={`/e/${slug}`}
                 className="dj-btn dj-btn-primary"
-                style={{ padding: "9px 14px", fontSize: "0.86rem", textDecoration: "none" }}
+                style={{
+                  padding: "9px 14px",
+                  fontSize: "0.86rem",
+                  textDecoration: "none",
+                }}
               >
                 Şarkı Listesine Dön
               </Link>
             </div>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} style={{ display: "grid", gap: 14, marginTop: 12 }}>
+          <form
+            onSubmit={handleSubmit}
+            style={{ display: "grid", gap: 14, marginTop: 12 }}
+          >
             <div>
               <label
                 htmlFor="dj-note-name"
-                style={{ display: "block", marginBottom: 6, fontSize: "0.85rem", color: "var(--text-secondary)" }}
+                style={{
+                  display: "block",
+                  marginBottom: 6,
+                  fontSize: "0.85rem",
+                  color: "var(--text-secondary)",
+                }}
               >
                 Adın *
               </label>
@@ -153,7 +216,12 @@ export default function EventMessagePage() {
             <div>
               <label
                 htmlFor="dj-note-message"
-                style={{ display: "block", marginBottom: 6, fontSize: "0.85rem", color: "var(--text-secondary)" }}
+                style={{
+                  display: "block",
+                  marginBottom: 6,
+                  fontSize: "0.85rem",
+                  color: "var(--text-secondary)",
+                }}
               >
                 Mesajın *
               </label>
