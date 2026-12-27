@@ -294,10 +294,9 @@ export default function EventHeader({ eventInfo, children }) {
               paddingTop: 12,
               borderTop: "1px solid rgba(255,255,255,0.08)",
               display: "flex",
-              flexWrap: "wrap",
               alignItems: "center",
               justifyContent: "space-between",
-              gap: 8,
+              gap: 10,
               minWidth: 0,
             }}
           >
@@ -354,12 +353,11 @@ export default function EventHeader({ eventInfo, children }) {
               <div
                 style={{
                   display: "flex",
-                  alignItems: "center",
-                  justifyContent: "flex-end",
+                  flexDirection: "column",
+                  alignItems: "stretch",
                   gap: 6,
-                  flexWrap: "wrap",
-                  flex: "1 1 auto",
-                  minWidth: 0,
+                  flexShrink: 0,
+                  minWidth: 126,
                 }}
               >
                 {children}

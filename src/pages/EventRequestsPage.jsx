@@ -1188,9 +1188,10 @@ export default function EventRequestsPage() {
               title="DJ'e Not Gönder"
               style={{
                 textDecoration: "none",
-                height: 36,
+                width: "100%",
+                height: 34,
                 padding: "0 10px",
-                borderRadius: 11,
+                borderRadius: 10,
                 display: "inline-flex",
                 alignItems: "center",
                 justifyContent: "center",
@@ -1198,13 +1199,13 @@ export default function EventRequestsPage() {
                 fontSize: "0.78rem",
                 fontWeight: 700,
                 whiteSpace: "nowrap",
-                flexShrink: 0,
+                boxSizing: "border-box",
                 borderColor: "rgba(192,132,252,0.42)",
                 background: "rgba(139,92,246,0.16)",
                 color: "#e9d5ff",
               }}
             >
-              <MessageSquare size={15} />
+              <MessageSquare size={14} />
               <span>Not Gönder</span>
             </Link>
 
@@ -1213,22 +1214,22 @@ export default function EventRequestsPage() {
               className="dj-btn dj-btn-primary"
               style={{
                 textDecoration: "none",
-                height: 36,
+                width: "100%",
+                height: 34,
                 padding: "0 10px",
                 fontSize: "0.78rem",
                 fontWeight: 700,
-                borderRadius: 11,
+                borderRadius: 10,
                 display: "inline-flex",
                 alignItems: "center",
+                justifyContent: "center",
                 gap: 5,
                 whiteSpace: "nowrap",
-                maxWidth: "100%",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
+                boxSizing: "border-box",
               }}
             >
               <Plus size={14} style={{ flexShrink: 0 }} />
-              <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>Yeni Şarkı İste</span>
+              <span>Yeni Şarkı İste</span>
             </Link>
           </>
         )}
