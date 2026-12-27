@@ -47,14 +47,14 @@ function CountdownUnit({ value, label, accent = false }) {
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "center",
-        gap: 2,
+        gap: 3,
       }}
     >
       <span
         style={{
           fontWeight: 800,
           fontStyle: "normal",
-          fontSize: "clamp(0.92rem, 3.1vw, 1.32rem)",
+          fontSize: "clamp(1.25rem, 4.2vw, 1.85rem)",
           lineHeight: 1,
           letterSpacing: "0.01em",
           color: accent ? "#e9d5ff" : "#f8fafc",
@@ -64,7 +64,7 @@ function CountdownUnit({ value, label, accent = false }) {
       </span>
       <span
         style={{
-          fontSize: "0.54rem",
+          fontSize: "0.68rem",
           fontWeight: 600,
           fontStyle: "normal",
           lineHeight: 1.1,
@@ -85,11 +85,11 @@ function UnitSeparator() {
       style={{
         fontWeight: 800,
         fontStyle: "normal",
-        fontSize: "clamp(0.86rem, 2.8vw, 1.2rem)",
+        fontSize: "clamp(1.15rem, 3.8vw, 1.65rem)",
         lineHeight: 1,
         opacity: 0.5,
         alignSelf: "center",
-        marginBottom: 9,
+        marginBottom: 13,
       }}
     >
       :
@@ -309,7 +309,7 @@ export default function EventHeader({ eventInfo, children }) {
                     minHeight: 36,
                     display: "inline-flex",
                     alignItems: "center",
-                    fontSize: "0.9rem",
+                    fontSize: "0.95rem",
                     fontWeight: 800,
                     fontStyle: "normal",
                     color: "#34d399",
@@ -324,10 +324,10 @@ export default function EventHeader({ eventInfo, children }) {
                   className="font-mono-num"
                   aria-label="Etkinliğe kalan süre"
                   style={{
-                    minHeight: 36,
+                    minHeight: 42,
                     display: "inline-flex",
                     alignItems: "center",
-                    gap: 3,
+                    gap: 4,
                     fontStyle: "normal",
                     flexWrap: "nowrap",
                     flexShrink: 0,
