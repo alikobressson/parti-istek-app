@@ -3,6 +3,27 @@ import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, MessageSquare, Send, CheckCircle2 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
+const VOTER_STORAGE_KEY = "dj_voter_id";
+
+function getOrCreateVoterId() {
+  try {
+    const existing = window.localStorage.getItem(VOTER_STORAGE_KEY);
+    if (existing && existing.trim()) {
+      return existing.trim();
+    }
+
+    const generated =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? `guest-${crypto.randomUUID()}`
+        : `guest-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
+    window.localStorage.setItem(VOTER_STORAGE_KEY, generated);
+    return generated;
+  } catch {
+    return `guest-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+}
+
 export default function EventMessagePage() {
   const { slug } = useParams();
   const [eventInfo, setEventInfo] = useState(null);
@@ -70,8 +91,11 @@ export default function EventMessagePage() {
     }
 
     setSubmitting(true);
+    const voterId = getOrCreateVoterId();
+
     const { error: insErr } = await supabase.from("event_messages").insert({
       event_id: eventInfo.id,
+      voter_id: voterId,
       sender_name: trimmedName,
       message: trimmedMessage,
       tag: "diger",
