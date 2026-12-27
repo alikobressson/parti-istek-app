@@ -1286,7 +1286,7 @@ export default function EventRequestsPage() {
                     whiteSpace: "nowrap",
                   }}
                 >
-                  TOP {topFiveRequests.length} • CANLI SAHNE
+                  TOP {topFiveRequests.length} • EN ÇOK OY ALANLAR
                 </span>
               </div>
 
@@ -1295,7 +1295,7 @@ export default function EventRequestsPage() {
                   className="font-mono-num"
                   style={{ fontSize: "0.7rem", color: "var(--text-secondary)" }}
                 >
-                  EN ÇOK OY ALANLAR
+                  
                 </span>
 
                 <button
