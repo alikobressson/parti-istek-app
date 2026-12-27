@@ -1178,9 +1178,10 @@ export default function EventRequestsPage() {
         }
       `}</style>
 
-      <EventHeader eventInfo={eventInfo}>
-        {eventInfo.is_requests_open && (
-          <>
+      <EventHeader
+        eventInfo={eventInfo}
+        topAction={
+          eventInfo.is_requests_open ? (
             <Link
               to={`/e/${slug}/mesaj`}
               className="dj-btn dj-btn-secondary"
@@ -1188,50 +1189,50 @@ export default function EventRequestsPage() {
               title="DJ'e Not Gönder"
               style={{
                 textDecoration: "none",
-                width: "100%",
-                height: 34,
+                height: 32,
                 padding: "0 10px",
-                borderRadius: 10,
+                borderRadius: 9,
                 display: "inline-flex",
                 alignItems: "center",
                 justifyContent: "center",
                 gap: 5,
-                fontSize: "0.78rem",
+                fontSize: "0.75rem",
                 fontWeight: 700,
                 whiteSpace: "nowrap",
-                boxSizing: "border-box",
-                borderColor: "rgba(192,132,252,0.42)",
-                background: "rgba(139,92,246,0.16)",
-                color: "#e9d5ff",
+                flexShrink: 0,
+                borderColor: "rgba(192,132,252,0.45)",
+                background: "rgba(15,23,42,0.72)",
+                color: "#f3e8ff",
               }}
             >
-              <MessageSquare size={14} />
+              <MessageSquare size={13} />
               <span>Not Gönder</span>
             </Link>
-
-            <Link
-              to={`/e/${slug}/iste`}
-              className="dj-btn dj-btn-primary"
-              style={{
-                textDecoration: "none",
-                width: "100%",
-                height: 34,
-                padding: "0 10px",
-                fontSize: "0.78rem",
-                fontWeight: 700,
-                borderRadius: 10,
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 5,
-                whiteSpace: "nowrap",
-                boxSizing: "border-box",
-              }}
-            >
-              <Plus size={14} style={{ flexShrink: 0 }} />
-              <span>Yeni Şarkı İste</span>
-            </Link>
-          </>
+          ) : null
+        }
+      >
+        {eventInfo.is_requests_open && (
+          <Link
+            to={`/e/${slug}/iste`}
+            className="dj-btn dj-btn-primary"
+            style={{
+              textDecoration: "none",
+              height: 38,
+              padding: "0 14px",
+              fontSize: "0.82rem",
+              fontWeight: 700,
+              borderRadius: 11,
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 6,
+              whiteSpace: "nowrap",
+              flexShrink: 0,
+            }}
+          >
+            <Plus size={15} style={{ flexShrink: 0 }} />
+            <span>Yeni Şarkı İste</span>
+          </Link>
         )}
       </EventHeader>
 

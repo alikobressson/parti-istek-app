@@ -97,7 +97,7 @@ function UnitSeparator() {
   );
 }
 
-export default function EventHeader({ eventInfo, children }) {
+export default function EventHeader({ eventInfo, topAction, children }) {
   const startsAt = eventInfo?.starts_at || null;
   const [countdown, setCountdown] = useState(() => computeRemaining(startsAt));
   const [bannerOk, setBannerOk] = useState(true);
@@ -115,7 +115,9 @@ export default function EventHeader({ eventInfo, children }) {
   }, [startsAt]);
 
   const partyDateLabel = formatTurkishDayMonthTime24(startsAt);
-  const showActionSlot = eventInfo?.is_requests_open !== false && Boolean(children);
+  const isRequestsOpen = eventInfo?.is_requests_open !== false;
+  const showTopAction = isRequestsOpen && Boolean(topAction);
+  const showActionSlot = isRequestsOpen && Boolean(children);
 
   return (
     <header
@@ -174,6 +176,7 @@ export default function EventHeader({ eventInfo, children }) {
             alignItems: "center",
             gap: 9,
             minWidth: 0,
+            flex: "1 1 auto",
           }}
         >
           {logoOk && (
@@ -222,6 +225,20 @@ export default function EventHeader({ eventInfo, children }) {
             </div>
           </div>
         </div>
+
+        {showTopAction && (
+          <div
+            style={{
+              position: "relative",
+              zIndex: 1,
+              display: "flex",
+              alignItems: "center",
+              flexShrink: 0,
+            }}
+          >
+            {topAction}
+          </div>
+        )}
       </div>
 
       <div
@@ -353,11 +370,9 @@ export default function EventHeader({ eventInfo, children }) {
               <div
                 style={{
                   display: "flex",
-                  flexDirection: "column",
-                  alignItems: "stretch",
-                  gap: 6,
+                  alignItems: "center",
+                  justifyContent: "flex-end",
                   flexShrink: 0,
-                  minWidth: 126,
                 }}
               >
                 {children}
