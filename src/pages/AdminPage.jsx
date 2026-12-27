@@ -29,6 +29,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
+import AdminMessagesSection from "../components/AdminMessagesSection";
 
 const COVER_BUCKET = "event-covers";
 
@@ -162,13 +163,6 @@ function isTrackPlayed(item) {
   return Boolean(item?.is_played ?? item?.isPlayed ?? item?.played) || rawStatus === "calindi";
 }
 
-function getDjEmoji(item) {
-  const key = item?.dj_reaction || item?.djReaction || item?.dj_comment || "";
-  if (DJ_REACTION_EMOJI[key]) return DJ_REACTION_EMOJI[key];
-  if (Boolean(item?.is_played ?? item?.isPlayed ?? item?.played)) return "✅";
-  return null;
-}
-
 function getRequesterBadgeText(item) {
   const name = String(item?.requester_name || "").trim();
   const msg = String(item?.message || "").trim();
@@ -183,33 +177,6 @@ function hasRequesterNote(item) {
     String(item?.requester_name || "").trim() || String(item?.message || "").trim()
   );
 }
-
-const PlayedBadge = memo(function PlayedBadge({ compact = false }) {
-  return (
-    <span
-      title="Çalındı"
-      aria-label="Çalındı"
-      className="font-mono-num"
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        gap: 3,
-        padding: compact ? "1px 6px" : "2px 7px",
-        borderRadius: 999,
-        fontSize: compact ? "0.65rem" : "0.68rem",
-        fontWeight: 700,
-        lineHeight: 1.2,
-        flexShrink: 0,
-        background: "rgba(16,185,129,0.16)",
-        border: "1px solid rgba(52,211,153,0.42)",
-        color: "#6ee7b7",
-      }}
-    >
-      <CheckCircle2 size={compact ? 11 : 12} strokeWidth={2.5} />
-      <span>Çalındı</span>
-    </span>
-  );
-});
 
 const TrackArtwork = memo(function TrackArtwork({
   src,
@@ -564,14 +531,7 @@ const AdminStageTrackCard = memo(function AdminStageTrackCard({
         />
 
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-              minWidth: 0,
-            }}
-          >
+          <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
             <span
               style={{
                 fontWeight: 700,
@@ -701,14 +661,7 @@ const AdminCompactTrackRow = memo(function AdminCompactTrackRow({
         <TrackArtwork src={artworkSrc} alt={item.track_name} size={42} radius={8} iconSize={17} />
 
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-              minWidth: 0,
-            }}
-          >
+          <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
             <span
               style={{
                 fontWeight: 600,
@@ -1142,42 +1095,25 @@ export default function AdminPage() {
       setNotice("");
       setUpdatingRequestId(reqItem.id);
 
-      let payload = {
+      const payload = {
         requester_name: null,
         message: null,
       };
 
       try {
-        let updatedRow = { ...reqItem, requester_name: null, message: null };
+        const { data, error: updErr } = await supabase
+          .from("song_requests")
+          .update(payload)
+          .eq("id", reqItem.id)
+          .select("*")
+          .single();
 
-        for (let attempt = 0; attempt < 4; attempt += 1) {
-          const { data, error: updErr } = await supabase
-            .from("song_requests")
-            .update(payload)
-            .eq("id", reqItem.id)
-            .select("*")
-            .single();
-
-          if (!updErr) {
-            updatedRow = data || updatedRow;
-            break;
-          }
-
-          const missingCol = extractMissingColumn(updErr.message);
-          if (missingCol && Object.prototype.hasOwnProperty.call(payload, missingCol)) {
-            const nextPayload = { ...payload };
-            delete nextPayload[missingCol];
-            payload = nextPayload;
-            continue;
-          }
-
-          throw updErr;
-        }
+        if (updErr) throw updErr;
 
         setEventRequests((prev) =>
           prev.map((item) =>
             item.id === reqItem.id
-              ? { ...item, ...updatedRow, requester_name: null, message: null }
+              ? { ...item, ...(data || {}), requester_name: null, message: null }
               : item
           )
         );
@@ -1921,7 +1857,7 @@ export default function AdminPage() {
                       }}
                     >
                       <ListMusic size={14} />
-                      {isRequestsOpen ? "İstekleri Gizle" : "İstekleri Gör"}
+                      {isRequestsOpen ? "Paneli Gizle" : "İstek & Notlar"}
                     </button>
 
                     <Link
@@ -2034,70 +1970,70 @@ export default function AdminPage() {
                       marginTop: 16,
                       paddingTop: 16,
                       borderTop: "1px solid rgba(255,255,255,0.08)",
+                      display: "grid",
+                      gap: 16,
                     }}
                   >
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: 8,
-                        marginBottom: 10,
-                      }}
-                    >
-                      <h3 style={{ margin: 0, fontSize: "0.96rem" }}>
-                        Gelen İstek Şarkılar ({sortedEventRequests.length})
-                      </h3>
-                    </div>
+                    <div>
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: 8,
+                          marginBottom: 10,
+                        }}
+                      >
+                        <h3 style={{ margin: 0, fontSize: "0.96rem" }}>
+                          Gelen İstek Şarkılar ({sortedEventRequests.length})
+                        </h3>
+                      </div>
 
-                    {loadingRequests ? (
-                      <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--text-secondary)" }}>
-                        İstek şarkılar yükleniyor...
-                      </p>
-                    ) : sortedEventRequests.length === 0 ? (
-                      <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--text-secondary)" }}>
-                        Bu etkinlik için henüz şarkı isteği yapılmamış.
-                      </p>
-                    ) : (
-                      <div style={{ display: "grid", gap: 14 }}>
-                        <section
-                          className="dj-card"
-                          style={{
-                            padding: "12px 12px 14px",
-                            background:
-                              "linear-gradient(160deg, rgba(168,85,247,0.16) 0%, rgba(15,23,42,0.88) 55%, rgba(236,72,153,0.1) 100%)",
-                            borderColor: "rgba(192,132,252,0.38)",
-                            boxShadow: "0 12px 32px rgba(0,0,0,0.35)",
-                          }}
-                        >
-                          <div
+                      {loadingRequests ? (
+                        <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--text-secondary)" }}>
+                          İstek şarkılar yükleniyor...
+                        </p>
+                      ) : sortedEventRequests.length === 0 ? (
+                        <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--text-secondary)" }}>
+                          Bu etkinlik için henüz şarkı isteği yapılmamış.
+                        </p>
+                      ) : (
+                        <div style={{ display: "grid", gap: 14 }}>
+                          <section
+                            className="dj-card"
                             style={{
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "space-between",
-                              gap: 8,
-                              marginBottom: 10,
-                              padding: "0 2px",
+                              padding: "12px 12px 14px",
+                              background:
+                                "linear-gradient(160deg, rgba(168,85,247,0.16) 0%, rgba(15,23,42,0.88) 55%, rgba(236,72,153,0.1) 100%)",
+                              borderColor: "rgba(192,132,252,0.38)",
+                              boxShadow: "0 12px 32px rgba(0,0,0,0.35)",
                             }}
                           >
-                            <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
-                              <Flame size={15} color="#f59e0b" />
-                              <span
-                                className="font-mono-num"
-                                style={{
-                                  fontSize: "0.75rem",
-                                  fontWeight: 800,
-                                  letterSpacing: "0.06em",
-                                  color: "#f3e8ff",
-                                  whiteSpace: "nowrap",
-                                }}
-                              >
-                                TOP {topFiveRequests.length}
-                              </span>
-                            </div>
-
-                            <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
-                              
+                            <div
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "space-between",
+                                gap: 8,
+                                marginBottom: 10,
+                                padding: "0 2px",
+                              }}
+                            >
+                              <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+                                <Flame size={15} color="#f59e0b" />
+                                <span
+                                  className="font-mono-num"
+                                  style={{
+                                    fontSize: "0.75rem",
+                                    fontWeight: 800,
+                                    letterSpacing: "0.06em",
+                                    color: "#f3e8ff",
+                                    whiteSpace: "nowrap",
+                                  }}
+                                >
+                                  TOP {topFiveRequests.length}
+                                </span>
+                              </div>
 
                               <button
                                 type="button"
@@ -2124,52 +2060,54 @@ export default function AdminPage() {
                                 <span>{refreshingRequests ? "Yenileniyor" : "Yenile"}</span>
                               </button>
                             </div>
-                          </div>
 
-                          <div style={{ display: "grid", gap: 9 }}>
-                            {topFiveRequests.map((item, idx) => {
-                              const previewSrc = getPreviewSrc(item);
-                              return (
-                                <AdminStageTrackCard
-                                  key={item.id}
-                                  item={item}
-                                  rank={idx + 1}
-                                  isBusy={updatingRequestId === item.id}
-                                  isPlaying={Boolean(previewSrc && playingPreviewUrl === previewSrc)}
-                                  onTogglePreview={handleTogglePreview}
-                                  onTogglePlayed={handleTogglePlayed}
-                                  onSetReaction={handleSetDjReaction}
-                                  onClearNote={handleClearRequesterNote}
-                                  onRemove={handleRemoveSongRequest}
-                                />
-                              );
-                            })}
-                          </div>
-                        </section>
-
-                        {remainingRequests.length > 0 && (
-                          <section style={{ display: "grid", gap: 8 }}>
-                            {remainingRequests.map((item, idx) => {
-                              const previewSrc = getPreviewSrc(item);
-                              return (
-                                <AdminCompactTrackRow
-                                  key={item.id}
-                                  item={item}
-                                  rank={idx + 6}
-                                  isBusy={updatingRequestId === item.id}
-                                  isPlaying={Boolean(previewSrc && playingPreviewUrl === previewSrc)}
-                                  onTogglePreview={handleTogglePreview}
-                                  onTogglePlayed={handleTogglePlayed}
-                                  onSetReaction={handleSetDjReaction}
-                                  onClearNote={handleClearRequesterNote}
-                                  onRemove={handleRemoveSongRequest}
-                                />
-                              );
-                            })}
+                            <div style={{ display: "grid", gap: 9 }}>
+                              {topFiveRequests.map((item, idx) => {
+                                const previewSrc = getPreviewSrc(item);
+                                return (
+                                  <AdminStageTrackCard
+                                    key={item.id}
+                                    item={item}
+                                    rank={idx + 1}
+                                    isBusy={updatingRequestId === item.id}
+                                    isPlaying={Boolean(previewSrc && playingPreviewUrl === previewSrc)}
+                                    onTogglePreview={handleTogglePreview}
+                                    onTogglePlayed={handleTogglePlayed}
+                                    onSetReaction={handleSetDjReaction}
+                                    onClearNote={handleClearRequesterNote}
+                                    onRemove={handleRemoveSongRequest}
+                                  />
+                                );
+                              })}
+                            </div>
                           </section>
-                        )}
-                      </div>
-                    )}
+
+                          {remainingRequests.length > 0 && (
+                            <section style={{ display: "grid", gap: 8 }}>
+                              {remainingRequests.map((item, idx) => {
+                                const previewSrc = getPreviewSrc(item);
+                                return (
+                                  <AdminCompactTrackRow
+                                    key={item.id}
+                                    item={item}
+                                    rank={idx + 6}
+                                    isBusy={updatingRequestId === item.id}
+                                    isPlaying={Boolean(previewSrc && playingPreviewUrl === previewSrc)}
+                                    onTogglePreview={handleTogglePreview}
+                                    onTogglePlayed={handleTogglePlayed}
+                                    onSetReaction={handleSetDjReaction}
+                                    onClearNote={handleClearRequesterNote}
+                                    onRemove={handleRemoveSongRequest}
+                                  />
+                                );
+                              })}
+                            </section>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    <AdminMessagesSection eventId={ev.id} />
                   </div>
                 )}
 

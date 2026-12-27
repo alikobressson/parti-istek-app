@@ -12,6 +12,7 @@ import {
   Play,
   Pause,
   CheckCircle2,
+  MessageSquare,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import EventHeader from "../components/EventHeader";
@@ -135,46 +136,10 @@ const DjReactionBox = memo(function DjReactionBox({ reactionInfo, large = false 
   );
 });
 
-function getRequesterBadgeText(item) {
-  const name = String(item?.requester_name || "").trim();
-  const msg = String(item?.message || "").trim();
-  if (name && msg && !name.includes(msg)) {
-    return `${name} • "${msg}"`;
-  }
-  return name || (msg ? `"${msg}"` : "");
-}
-
 function computeNextScore(row, delta) {
   const currentScore = Number(row?.score ?? 0);
   return currentScore + delta;
 }
-
-const PlayedBadge = memo(function PlayedBadge({ compact = false }) {
-  return (
-    <span
-      title="Çalındı"
-      aria-label="Çalındı"
-      className="font-mono-num"
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        gap: 3,
-        padding: compact ? "1px 6px" : "2px 7px",
-        borderRadius: 999,
-        fontSize: compact ? "0.65rem" : "0.68rem",
-        fontWeight: 700,
-        lineHeight: 1.2,
-        flexShrink: 0,
-        background: "rgba(16,185,129,0.16)",
-        border: "1px solid rgba(52,211,153,0.42)",
-        color: "#6ee7b7",
-      }}
-    >
-      <CheckCircle2 size={compact ? 11 : 12} strokeWidth={2.5} />
-      <span>Çalındı</span>
-    </span>
-  );
-});
 
 const TrackArtwork = memo(function TrackArtwork({
   src,
@@ -1195,25 +1160,53 @@ export default function EventRequestsPage() {
 
       <EventHeader eventInfo={eventInfo}>
         {eventInfo.is_requests_open && (
-          <Link
-            to={`/e/${slug}/iste`}
-            className="dj-btn dj-btn-primary"
-            style={{
-              textDecoration: "none",
-              height: 44,
-              padding: "0 18px",
-              fontSize: "0.95rem",
-              fontWeight: 700,
-              borderRadius: 14,
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 8,
-              whiteSpace: "nowrap",
-            }}
-          >
-            <Plus size={18} />
-            Yeni Şarkı İste
-          </Link>
+          <>
+            <Link
+              to={`/e/${slug}/mesaj`}
+              className="dj-btn dj-btn-secondary"
+              aria-label="DJ'e Not Gönder"
+              title="DJ'e Not Gönder"
+              style={{
+                textDecoration: "none",
+                height: 36,
+                width: 36,
+                padding: 0,
+                borderRadius: 11,
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                flexShrink: 0,
+                borderColor: "rgba(192,132,252,0.42)",
+                background: "rgba(139,92,246,0.16)",
+                color: "#e9d5ff",
+              }}
+            >
+              <MessageSquare size={15} />
+            </Link>
+
+            <Link
+              to={`/e/${slug}/iste`}
+              className="dj-btn dj-btn-primary"
+              style={{
+                textDecoration: "none",
+                height: 36,
+                padding: "0 10px",
+                fontSize: "0.78rem",
+                fontWeight: 700,
+                borderRadius: 11,
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 5,
+                whiteSpace: "nowrap",
+                maxWidth: "100%",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+              }}
+            >
+              <Plus size={14} style={{ flexShrink: 0 }} />
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>Yeni Şarkı İste</span>
+            </Link>
+          </>
         )}
       </EventHeader>
 
@@ -1293,11 +1286,17 @@ export default function EventRequestsPage() {
                     whiteSpace: "nowrap",
                   }}
                 >
-                  TOP {topFiveRequests.length} • EN ÇOK İSTEK ALANLAR
+                  TOP {topFiveRequests.length} • CANLI SAHNE
                 </span>
               </div>
 
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+                <span
+                  className="font-mono-num"
+                  style={{ fontSize: "0.7rem", color: "var(--text-secondary)" }}
+                >
+                  EN ÇOK OY ALANLAR
+                </span>
 
                 <button
                   type="button"

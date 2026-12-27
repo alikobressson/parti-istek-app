@@ -54,7 +54,7 @@ function CountdownUnit({ value, label, accent = false }) {
         style={{
           fontWeight: 800,
           fontStyle: "normal",
-          fontSize: "clamp(0.96rem, 3.3vw, 1.38rem)",
+          fontSize: "clamp(0.92rem, 3.1vw, 1.32rem)",
           lineHeight: 1,
           letterSpacing: "0.01em",
           color: accent ? "#e9d5ff" : "#f8fafc",
@@ -64,7 +64,7 @@ function CountdownUnit({ value, label, accent = false }) {
       </span>
       <span
         style={{
-          fontSize: "0.56rem",
+          fontSize: "0.54rem",
           fontWeight: 600,
           fontStyle: "normal",
           lineHeight: 1.1,
@@ -85,7 +85,7 @@ function UnitSeparator() {
       style={{
         fontWeight: 800,
         fontStyle: "normal",
-        fontSize: "clamp(0.9rem, 3vw, 1.25rem)",
+        fontSize: "clamp(0.86rem, 2.8vw, 1.2rem)",
         lineHeight: 1,
         opacity: 0.5,
         alignSelf: "center",
@@ -297,7 +297,7 @@ export default function EventHeader({ eventInfo, children }) {
               flexWrap: "nowrap",
               alignItems: "center",
               justifyContent: "space-between",
-              gap: 8,
+              gap: 6,
               minWidth: 0,
             }}
           >
@@ -306,10 +306,10 @@ export default function EventHeader({ eventInfo, children }) {
                 <span
                   className="font-mono-num"
                   style={{
-                    minHeight: 38,
+                    minHeight: 36,
                     display: "inline-flex",
                     alignItems: "center",
-                    fontSize: "0.95rem",
+                    fontSize: "0.9rem",
                     fontWeight: 800,
                     fontStyle: "normal",
                     color: "#34d399",
@@ -324,7 +324,7 @@ export default function EventHeader({ eventInfo, children }) {
                   className="font-mono-num"
                   aria-label="Etkinliğe kalan süre"
                   style={{
-                    minHeight: 38,
+                    minHeight: 36,
                     display: "inline-flex",
                     alignItems: "center",
                     gap: 3,
@@ -341,9 +341,9 @@ export default function EventHeader({ eventInfo, children }) {
                   )}
                   <CountdownUnit value={pad2(countdown.hours)} label="saat" />
                   <UnitSeparator />
-                  <CountdownUnit value={pad2(countdown.minutes)} label="dakika" />
+                  <CountdownUnit value={pad2(countdown.minutes)} label="dk" />
                   <UnitSeparator />
-                  <CountdownUnit value={pad2(countdown.seconds)} label="saniye" accent />
+                  <CountdownUnit value={pad2(countdown.seconds)} label="sn" accent />
                 </div>
               )
             ) : (

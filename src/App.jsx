@@ -6,6 +6,7 @@ const EventPosterPage = lazy(() => import("./pages/EventPosterPage"));
 const EventRequestsPage = lazy(() => import("./pages/EventRequestsPage"));
 const RequestSongPage = lazy(() => import("./pages/RequestSongPage"));
 
+
 function PageFallback() {
   return (
     <div className="page-shell">
@@ -23,6 +24,7 @@ export default function App() {
           <Route path="/e/:slug/afis" element={<EventPosterPage />} />
           <Route path="/e/:slug/iste" element={<RequestSongPage />} />
           <Route path="/e/:slug" element={<EventRequestsPage />} />
+          <Route path="/e/:slug/mesaj" element={<EventMessagePage />} />
           <Route path="*" element={<EventRequestsPage />} />
         </Routes>
       </Suspense>
